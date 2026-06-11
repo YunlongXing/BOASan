@@ -1,0 +1,15 @@
+build/
+dist/
+*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+tests/synthetic/intra_object_1
+tests/synthetic/intra_object_2
+tests/synthetic/no_bug_1
+tests/synthetic/out/
+tests/synthetic/*.o
+tests/synthetic/*.dSYM/
+

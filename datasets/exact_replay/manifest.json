@@ -1,0 +1,815 @@
+{
+  "name": "boasan-exact-cve-replay",
+  "schema_version": 1,
+  "description": "Verified exact vulnerable-function replay variants. All current cases use binary-recovered metadata; CVE-2015-1359 uses conservative indexed-subfield coalescing for an array-of-struct layout.",
+  "cases": [
+    {
+      "id": "cve_2022_3628_brcmfmac_iflist_exact_function_replay_idx15_safe_control",
+      "cve_id": "CVE-2022-3628",
+      "project": "linux/brcmfmac",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Linux brcmfmac before commit 6788ba8aed4e28e90f72d68a9d794e34eac17295",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3628_brcmfmac_iflist_exact_function_replay.c",
+      "trigger": "argv[1]=15, exercising drvr->iflist[15] in brcmf_fweh_event_worker",
+      "expected_bug": false,
+      "verified": true,
+      "ground_truth": {
+        "object_type": "struct brcmf_pub",
+        "object_size": 144,
+        "field_name": "iflist",
+        "field_offset": 0,
+        "field_size": 128,
+        "access": "indexed qword read",
+        "access_index": 15,
+        "vulnerable_expression": "drvr->iflist[event->emsg.bsscfgidx]"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_trap_patch": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx15-v1",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx15-v1/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx15-v1/logs/boasan_trap.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx15-v1/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2022-3628-variants-v6/idx15_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3628",
+        "https://www.usenix.org/system/files/usenixsecurity23-jang.pdf",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=CVE-2022-3628",
+        "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/patch/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fweh.c?id=6788ba8aed4e28e90f72d68a9d794e34eac17295"
+      ],
+      "notes": "Boundary-safe exact replay control: index 15 is the last valid iflist element and BOASan remains silent.",
+      "metadata_source": "binary_recovered_layout"
+    },
+    {
+      "id": "cve_2022_3628_brcmfmac_iflist_exact_function_replay",
+      "cve_id": "CVE-2022-3628",
+      "project": "linux/brcmfmac",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Linux brcmfmac before commit 6788ba8aed4e28e90f72d68a9d794e34eac17295",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3628_brcmfmac_iflist_exact_function_replay.c",
+      "trigger": "argv[1]=16, exercising drvr->iflist[16] in brcmf_fweh_event_worker",
+      "expected_bug": true,
+      "verified": true,
+      "ground_truth": {
+        "object_type": "struct brcmf_pub",
+        "object_size": 144,
+        "field_name": "iflist",
+        "field_offset": 0,
+        "field_size": 128,
+        "access": "indexed qword read",
+        "access_index": 16,
+        "vulnerable_expression": "drvr->iflist[event->emsg.bsscfgidx]"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_trap_patch": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "trap_0x401239",
+          "access_type": "read"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx16-v6",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx16-v6/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx16-v6/logs/boasan_trap.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx16-v6/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2022-3628-variants-v6/idx16_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3628",
+        "https://www.usenix.org/system/files/usenixsecurity23-jang.pdf",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=CVE-2022-3628",
+        "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/patch/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fweh.c?id=6788ba8aed4e28e90f72d68a9d794e34eac17295"
+      ],
+      "notes": "Exact replay of the vulnerable brcmf_fweh_event_worker indexing expression at BRCMF_MAX_IFS. This is an extracted-function user-mode harness, not a full USB/kernel replay.",
+      "metadata_source": "binary_recovered_layout"
+    },
+    {
+      "id": "cve_2022_3628_brcmfmac_iflist_exact_function_replay_idx17_overflow",
+      "cve_id": "CVE-2022-3628",
+      "project": "linux/brcmfmac",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Linux brcmfmac before commit 6788ba8aed4e28e90f72d68a9d794e34eac17295",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3628_brcmfmac_iflist_exact_function_replay.c",
+      "trigger": "argv[1]=17, exercising drvr->iflist[17] in brcmf_fweh_event_worker",
+      "expected_bug": true,
+      "verified": true,
+      "ground_truth": {
+        "object_type": "struct brcmf_pub",
+        "object_size": 144,
+        "field_name": "iflist",
+        "field_offset": 0,
+        "field_size": 128,
+        "access": "indexed qword read",
+        "access_index": 17,
+        "vulnerable_expression": "drvr->iflist[event->emsg.bsscfgidx]"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_trap_patch": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "trap_0x401239",
+          "access_type": "read"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx17-v1",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx17-v1/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx17-v1/logs/boasan_trap.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2022-3628-idx17-v1/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2022-3628-variants-v6/idx17_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3628",
+        "https://www.usenix.org/system/files/usenixsecurity23-jang.pdf",
+        "https://bugzilla.redhat.com/show_bug.cgi?id=CVE-2022-3628",
+        "https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/patch/drivers/net/wireless/broadcom/brcm80211/brcmfmac/fweh.c?id=6788ba8aed4e28e90f72d68a9d794e34eac17295"
+      ],
+      "notes": "Additional overflowing exact replay trigger for the same vulnerable function, reading farther into adjacent brcmf_pub fields while staying inside the allocation object.",
+      "metadata_source": "binary_recovered_layout"
+    },
+    {
+      "id": "cve_2015_1359_pdfium_fontglobals_exact_function_replay_charset4_safe_control",
+      "cve_id": "CVE-2015-1359",
+      "project": "pdfium/chromium",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "PDFium as used in Google Chrome before 40.0.2214.91",
+      "source": "datasets/exact_replay/harnesses/cve_2015_1359_pdfium_fontglobals_exact_function_replay.c",
+      "trigger": "argv[1]=4, exercising m_EmbeddedCharsets[4] in FPDFAPI_FindEmbeddedCMap",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct CPDF_FontGlobals_vuln",
+        "object_size": 176,
+        "field_name": "m_EmbeddedCharsets",
+        "field_offset": 0,
+        "field_size": 80,
+        "access": "indexed qword read",
+        "access_index": 4,
+        "vulnerable_expression": "pFontGlobals->m_EmbeddedCharsets[charset].m_pMapList"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_trap_patch": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset4-v7",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset4-v7/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset4-v7/logs/boasan_trap.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset4-v7/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2015-1359-v7/charset4_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2015-1359",
+        "https://ubuntu.com/security/CVE-2015-1359",
+        "https://pdfium.googlesource.com/pdfium/+/9dd088033537c071725b9a61fd5b519d65ea9f13%5E%21/"
+      ],
+      "notes": "Exact extracted-function replay of the vulnerable PDFium font globals off-by-one array sizing. The harness preserves the pre-fix field layout m_EmbeddedCharsets[5] followed by m_EmbeddedToUnicodes[5]. BOASan uses binary-recovered indexed-subfield coalescing to emit m_EmbeddedCharsets as a single [0,80) runtime field."
+    },
+    {
+      "id": "cve_2015_1359_pdfium_fontglobals_exact_function_replay_charset5_overflow",
+      "cve_id": "CVE-2015-1359",
+      "project": "pdfium/chromium",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "PDFium as used in Google Chrome before 40.0.2214.91",
+      "source": "datasets/exact_replay/harnesses/cve_2015_1359_pdfium_fontglobals_exact_function_replay.c",
+      "trigger": "argv[1]=5, exercising m_EmbeddedCharsets[5] in FPDFAPI_FindEmbeddedCMap",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct CPDF_FontGlobals_vuln",
+        "object_size": 176,
+        "field_name": "m_EmbeddedCharsets",
+        "field_offset": 0,
+        "field_size": 80,
+        "access": "indexed qword read",
+        "access_index": 5,
+        "vulnerable_expression": "pFontGlobals->m_EmbeddedCharsets[charset].m_pMapList"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_trap_patch": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "trap_0x40120a",
+          "access_type": "read"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset5-v7",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset5-v7/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset5-v7/logs/boasan_trap.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2015-1359-charset5-v7/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2015-1359-v7/charset5_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2015-1359",
+        "https://ubuntu.com/security/CVE-2015-1359",
+        "https://pdfium.googlesource.com/pdfium/+/9dd088033537c071725b9a61fd5b519d65ea9f13%5E%21/"
+      ],
+      "notes": "Exact extracted-function replay of the vulnerable PDFium font globals off-by-one array sizing. The harness preserves the pre-fix field layout m_EmbeddedCharsets[5] followed by m_EmbeddedToUnicodes[5]. BOASan uses binary-recovered indexed-subfield coalescing to emit m_EmbeddedCharsets as a single [0,80) runtime field."
+    },
+    {
+      "id": "cve_2018_1160_netatalk_dsi_opensession_exact_function_replay_len4_safe_control",
+      "cve_id": "CVE-2018-1160",
+      "project": "netatalk",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Netatalk 3.0.0-3.1.11 and 1.5.0-2.2.6",
+      "source": "datasets/exact_replay/harnesses/cve_2018_1160_netatalk_dsi_opensession_exact_function_replay.c",
+      "trigger": "argv[1]=4, copying a 4-byte DSI attention quantum option",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "DSI_replay",
+        "object_size": 1928,
+        "field_name": "attn_quantum",
+        "field_offset": 1624,
+        "field_size": 4,
+        "access": "memcpy bulk write",
+        "access_size": 4,
+        "vulnerable_expression": "memcpy(&dsi->attn_quantum, dsi->commands + i + 1, option_length)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len4-v6",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len4-v6/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len4-v6/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len4-v6/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2018-1160-v6/len4_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2018-1160",
+        "https://netatalk.io/security/CVE-2018-1160",
+        "https://www.tenable.com/security/research/tra-2018-48",
+        "https://security-tracker.debian.org/tracker/CVE-2018-1160"
+      ],
+      "notes": "Boundary-safe exact replay control for the Netatalk DSI OpenSession option parser: a 4-byte option exactly fills the 32-bit attn_quantum field. BOASan uses binary-recovered heap argument layout and bulk-access evidence to emit preload metadata."
+    },
+    {
+      "id": "cve_2018_1160_netatalk_dsi_opensession_exact_function_replay_len12_overflow",
+      "cve_id": "CVE-2018-1160",
+      "project": "netatalk",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Netatalk 3.0.0-3.1.11 and 1.5.0-2.2.6",
+      "source": "datasets/exact_replay/harnesses/cve_2018_1160_netatalk_dsi_opensession_exact_function_replay.c",
+      "trigger": "argv[1]=12, copying a 12-byte DSI attention quantum option",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "DSI_replay",
+        "object_size": 1928,
+        "field_name": "attn_quantum",
+        "field_offset": 1624,
+        "field_size": 4,
+        "access": "memcpy bulk write",
+        "access_size": 12,
+        "vulnerable_expression": "memcpy(&dsi->attn_quantum, dsi->commands + i + 1, option_length)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "memcpy",
+          "access_type": "write"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len12-v6",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len12-v6/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len12-v6/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2018-1160-len12-v6/analysis",
+        "local_summary": "results/remote-2026-06-05/exact-cve-replay-cve-2018-1160-v6/len12_summary.json"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2018-1160",
+        "https://netatalk.io/security/CVE-2018-1160",
+        "https://www.tenable.com/security/research/tra-2018-48",
+        "https://security-tracker.debian.org/tracker/CVE-2018-1160"
+      ],
+      "notes": "Exact extracted-function replay of the vulnerable Netatalk dsi_opensession bulk write. A 12-byte copy starts at the 4-byte attn_quantum field and overwrites adjacent DSI fields while staying inside the 1928-byte heap object, so native and ASan remain silent and BOASan preload reports the field-boundary violation. BOASan uses binary-recovered heap argument layout and bulk-access evidence to emit preload metadata."
+    },
+    {
+      "id": "cve_2023_49287_tinydir_file_open_exact_function_replay_len63_safe_control",
+      "cve_id": "CVE-2023-49287",
+      "project": "tinydir",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "TinyDir <= 1.2.5",
+      "source": "datasets/exact_replay/harnesses/cve_2023_49287_tinydir_file_open_exact_function_replay.c",
+      "trigger": "argv[1]=63, copying a 63-byte path into path[64]",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct tinydir_file_replay",
+        "object_size": 112,
+        "field_name": "path",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "strcpy bulk write",
+        "access_size": 64,
+        "vulnerable_expression": "strcpy(file->path, path)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len63-v1",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len63-v1/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len63-v1/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len63-v1/analysis"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-49287",
+        "https://github.com/cxong/tinydir/security/advisories/GHSA-jf5r-wgf4-qhxf",
+        "https://github.com/cxong/tinydir/releases/tag/1.2.6"
+      ],
+      "notes": "Boundary-safe exact-function replay for TinyDir: the copied string plus terminator exactly fits the recovered path[64] field. The harness preserves the vulnerable tinydir_file_open copy expression and makes the destination a heap object so the experiment isolates intra-object behavior."
+    },
+    {
+      "id": "cve_2023_49287_tinydir_file_open_exact_function_replay_len80_overflow",
+      "cve_id": "CVE-2023-49287",
+      "project": "tinydir",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "TinyDir <= 1.2.5",
+      "source": "datasets/exact_replay/harnesses/cve_2023_49287_tinydir_file_open_exact_function_replay.c",
+      "trigger": "argv[1]=80, copying an 80-byte path into path[64]",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct tinydir_file_replay",
+        "object_size": 112,
+        "field_name": "path",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "strcpy bulk write",
+        "access_size": 81,
+        "vulnerable_expression": "strcpy(file->path, path)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "strcpy",
+          "access_type": "write"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len80-v1",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len80-v1/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len80-v1/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2023-49287-len80-v1/analysis"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-49287",
+        "https://github.com/cxong/tinydir/security/advisories/GHSA-jf5r-wgf4-qhxf",
+        "https://github.com/cxong/tinydir/releases/tag/1.2.6"
+      ],
+      "notes": "Exact-function replay for the TinyDir copy primitive. The 81-byte strcpy write crosses path[64] into adjacent fields while remaining inside the 112-byte heap object; native and ASan stay silent and BOASan preload reports the recovered field-boundary violation."
+    },
+    {
+      "id": "cve_2024_26889_linux_hci_dev_info_exact_function_replay_len7_safe_control",
+      "cve_id": "CVE-2024-26889",
+      "project": "linux/bluetooth",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Linux before upstream fix 81137162bfaa7278785b24c1fd2e9e74f082e8e4",
+      "source": "datasets/exact_replay/harnesses/cve_2024_26889_linux_hci_dev_info_exact_function_replay.c",
+      "trigger": "argv[1]=7, copying a 7-byte device name into name[8]",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct hci_dev_info_replay",
+        "object_size": 32,
+        "field_name": "name",
+        "field_offset": 0,
+        "field_size": 8,
+        "access": "strcpy bulk write",
+        "access_size": 8,
+        "vulnerable_expression": "strcpy(di->name, hdev->name)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len7-v2",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len7-v2/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len7-v2/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len7-v2/analysis"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-26889",
+        "https://git.kernel.org/linus/81137162bfaa7278785b24c1fd2e9e74f082e8e4",
+        "https://security-tracker.debian.org/tracker/CVE-2024-26889"
+      ],
+      "notes": "Boundary-safe exact-function replay of the Linux Bluetooth hci_dev_info name copy: the copied string plus terminator exactly fills name[8], and BOASan stays silent."
+    },
+    {
+      "id": "cve_2024_26889_linux_hci_dev_info_exact_function_replay_len16_overflow",
+      "cve_id": "CVE-2024-26889",
+      "project": "linux/bluetooth",
+      "mode": "exact_repro",
+      "replay_scope": "extracted_vulnerable_function",
+      "vulnerable_version": "Linux before upstream fix 81137162bfaa7278785b24c1fd2e9e74f082e8e4",
+      "source": "datasets/exact_replay/harnesses/cve_2024_26889_linux_hci_dev_info_exact_function_replay.c",
+      "trigger": "argv[1]=16, copying a 16-byte device name into name[8]",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct hci_dev_info_replay",
+        "object_size": 32,
+        "field_name": "name",
+        "field_offset": 0,
+        "field_size": 8,
+        "access": "strcpy bulk write",
+        "access_size": 17,
+        "vulnerable_expression": "strcpy(di->name, hdev->name)"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "strcpy",
+          "access_type": "write"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len16-v2",
+        "run_summary": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len16-v2/exact_replay_run_summary.json",
+        "boasan_log": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len16-v2/logs/boasan_preload.log",
+        "analysis_dir": "/home/dragon/boasan_remote_test/exact-cve-replay-cve-2024-26889-len16-v2/analysis"
+      },
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2024-26889",
+        "https://git.kernel.org/linus/81137162bfaa7278785b24c1fd2e9e74f082e8e4",
+        "https://security-tracker.debian.org/tracker/CVE-2024-26889"
+      ],
+      "notes": "Exact-function replay for the Linux Bluetooth name copy. The 17-byte strcpy write crosses name[8] into adjacent hci_dev_info fields while staying inside the 32-byte heap object; native and ASan remain silent and BOASan preload reports the intra-object overflow."
+    },
+    {
+      "id": "cve_2022_3602_openssl_a2ulabel_exact_function_replay_safe_control",
+      "cve_id": "CVE-2022-3602",
+      "project": "openssl/openssl",
+      "mode": "exact_repro",
+      "replay_scope": "source_adapted_exact_function",
+      "vulnerable_version": "OpenSSL 3.0.0 through 3.0.6, crypto/punycode.c ossl_a2ulabel before 3.0.7 fix",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3602_3786_openssl_a2ulabel_exact_function_replay.c",
+      "trigger": "argv[1]=3602-safe, decoding sixteen four-byte codepoints into decoded[64]",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct openssl_punycode_frame",
+        "object_size": 72,
+        "field_name": "decoded",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "memcpy bulk write",
+        "access_size": 64,
+        "vulnerable_expression": "memcpy(outptr, seed, utfsize) in ossl_a2ulabel"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3",
+        "run_summary": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/cve_summary.json",
+        "analysis_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/analysis/cve_2022_3602_openssl_a2ulabel_exact_function_replay_safe_control"
+      },
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3602",
+        "https://github.com/openssl/openssl/blob/openssl-3.0.6/crypto/punycode.c",
+        "https://github.com/openssl/openssl/commit/2fa4bde72648ad2960c46eab4ef0cf412cf598a8"
+      ],
+      "notes": "Source-adapted exact-function replay of OpenSSL 3.0.6 ossl_a2ulabel. The punycode decoder dependency is stubbed to return the safe decoded length while preserving the vulnerable memcpy loop."
+    },
+    {
+      "id": "cve_2022_3602_openssl_a2ulabel_exact_function_replay_overflow",
+      "cve_id": "CVE-2022-3602",
+      "project": "openssl/openssl",
+      "mode": "exact_repro",
+      "replay_scope": "source_adapted_exact_function",
+      "vulnerable_version": "OpenSSL 3.0.0 through 3.0.6, crypto/punycode.c ossl_a2ulabel before 3.0.7 fix",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3602_3786_openssl_a2ulabel_exact_function_replay.c",
+      "trigger": "argv[1]=3602-overflow, decoding seventeen four-byte codepoints into decoded[64]",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct openssl_punycode_frame",
+        "object_size": 72,
+        "field_name": "decoded",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "memcpy bulk write",
+        "access_size": 68,
+        "vulnerable_expression": "memcpy(outptr, seed, utfsize) in ossl_a2ulabel"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "memcpy",
+          "access_type": "write"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3",
+        "run_summary": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/cve_summary.json",
+        "analysis_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/analysis/cve_2022_3602_openssl_a2ulabel_exact_function_replay_overflow"
+      },
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3602",
+        "https://github.com/openssl/openssl/blob/openssl-3.0.6/crypto/punycode.c",
+        "https://github.com/openssl/openssl/commit/2fa4bde72648ad2960c46eab4ef0cf412cf598a8"
+      ],
+      "notes": "Overflow trigger writes 68 decoded bytes into decoded[64], corrupting four adjacent bytes while staying inside the 72-byte heap object. ASan remains silent and BOASan reports the field-boundary violation."
+    },
+    {
+      "id": "cve_2022_3786_openssl_a2ulabel_exact_function_replay_safe_control",
+      "cve_id": "CVE-2022-3786",
+      "project": "openssl/openssl",
+      "mode": "exact_repro",
+      "replay_scope": "source_adapted_exact_function",
+      "vulnerable_version": "OpenSSL 3.0.0 through 3.0.6, crypto/punycode.c ossl_a2ulabel before 3.0.7 fix",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3602_3786_openssl_a2ulabel_exact_function_replay.c",
+      "trigger": "argv[1]=3786-safe, decoding 64 dot codepoints into decoded[64]",
+      "expected_bug": false,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct openssl_name_constraint_frame",
+        "object_size": 92,
+        "field_name": "decoded",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "memcpy bulk write",
+        "access_size": 64,
+        "vulnerable_expression": "memcpy(outptr, seed, utfsize) in ossl_a2ulabel"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3",
+        "run_summary": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/cve_summary.json",
+        "analysis_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/analysis/cve_2022_3786_openssl_a2ulabel_exact_function_replay_safe_control"
+      },
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3786",
+        "https://github.com/openssl/openssl/blob/openssl-3.0.6/crypto/punycode.c",
+        "https://github.com/openssl/openssl/commit/2fa4bde72648ad2960c46eab4ef0cf412cf598a8"
+      ],
+      "notes": "Safe control for the CVE-2022-3786 variable-length dot overflow shape."
+    },
+    {
+      "id": "cve_2022_3786_openssl_a2ulabel_exact_function_replay_overflow",
+      "cve_id": "CVE-2022-3786",
+      "project": "openssl/openssl",
+      "mode": "exact_repro",
+      "replay_scope": "source_adapted_exact_function",
+      "vulnerable_version": "OpenSSL 3.0.0 through 3.0.6, crypto/punycode.c ossl_a2ulabel before 3.0.7 fix",
+      "source": "datasets/exact_replay/harnesses/cve_2022_3602_3786_openssl_a2ulabel_exact_function_replay.c",
+      "trigger": "argv[1]=3786-overflow, decoding 80 dot codepoints into decoded[64]",
+      "expected_bug": true,
+      "verified": true,
+      "metadata_source": "binary_recovered_layout",
+      "ground_truth": {
+        "object_type": "struct openssl_name_constraint_frame",
+        "object_size": 92,
+        "field_name": "decoded",
+        "field_offset": 0,
+        "field_size": 64,
+        "access": "memcpy bulk write",
+        "access_size": 80,
+        "vulnerable_expression": "memcpy(outptr, seed, utfsize) in ossl_a2ulabel"
+      },
+      "outcomes": {
+        "native": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "asan": {
+          "status": "clean_exit",
+          "returncode": 0,
+          "reported": false
+        },
+        "boasan_preload": {
+          "status": "boasan_report",
+          "returncode": 134,
+          "reported": true,
+          "site": "memcpy",
+          "access_type": "write"
+        }
+      },
+      "artifacts": {
+        "remote_work_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3",
+        "run_summary": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/cve_summary.json",
+        "analysis_dir": "/home/dragon/boasan_remote_test/openssl-a2ulabel-exact-v3/analysis/cve_2022_3786_openssl_a2ulabel_exact_function_replay_overflow"
+      },
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3786",
+        "https://github.com/openssl/openssl/blob/openssl-3.0.6/crypto/punycode.c",
+        "https://github.com/openssl/openssl/commit/2fa4bde72648ad2960c46eab4ef0cf412cf598a8"
+      ],
+      "notes": "Overflow trigger writes 80 decoded dot bytes into decoded[64], crossing into adjacent fields while staying inside the 92-byte heap object. ASan remains silent and BOASan reports the field-boundary violation."
+    }
+  ]
+}

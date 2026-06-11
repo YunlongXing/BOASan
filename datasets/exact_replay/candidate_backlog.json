@@ -1,0 +1,105 @@
+{
+  "claim_policy": "candidate_only_until_original_function_trigger_safe_control_and_binary_recovered_logs_exist",
+  "candidates": [
+    {
+      "candidate_id": "linux_skb_cve_2017_1000112",
+      "cves": ["CVE-2017-1000112"],
+      "family": "Linux sk_buff / skb_shared_info intra-object corruption",
+      "priority": "high",
+      "status": "candidate_only",
+      "why_relevant": "Public analysis describes packet-buffer overflow into adjacent skb_shared_info state, matching a field-sensitive intra-object boundary target.",
+      "blockers": [
+        "Need original vulnerable function or kernel harness",
+        "Need reproducible overflow trigger and matched safe control",
+        "Need binary-recovered metadata logs"
+      ],
+      "sources": [
+        "https://access.redhat.com/security/cve/cve-2017-1000112",
+        "https://xairy.io/articles/cve-2017-1000112",
+        "https://static.sched.com/hosted_files/lsseu2022/fa/2022%2C%20LSS%20Europe_%20Sanitizing%20the%20Linux%20Kernel.pdf"
+      ]
+    },
+    {
+      "candidate_id": "android_media_ioodetector_series",
+      "cves": [
+        "CVE-2018-9569",
+        "CVE-2018-9570",
+        "CVE-2018-9571",
+        "CVE-2018-9572",
+        "CVE-2018-9573",
+        "CVE-2018-9574",
+        "CVE-2018-9575",
+        "CVE-2018-9576",
+        "CVE-2018-9577",
+        "CVE-2019-2063",
+        "CVE-2019-2064",
+        "CVE-2019-2065",
+        "CVE-2019-2066",
+        "CVE-2019-2067",
+        "CVE-2019-2068"
+      ],
+      "family": "AOSP media intra-object overflow detector findings",
+      "priority": "medium",
+      "status": "candidate_only",
+      "why_relevant": "The public IOODetector presentation describes confirmed AOSP intra-object overflow bugs from decoder config buffers.",
+      "blockers": [
+        "Need per-CVE source/function mapping",
+        "Need replayable media/config trigger",
+        "Need x86-64 Linux harness that preserves the vulnerable field layout"
+      ],
+      "sources": [
+        "https://hitcon.org/2019/CMT/slide-files/d1_s3_r1.pdf",
+        "https://source.android.com/docs/security/bulletin/2018-11-01"
+      ]
+    },
+    {
+      "candidate_id": "linux_indexed_bounds_series",
+      "cves": [
+        "CVE-2019-0145",
+        "CVE-2019-14835",
+        "CVE-2019-14896",
+        "CVE-2019-14897",
+        "CVE-2019-14901",
+        "CVE-2019-17666",
+        "CVE-2021-28952"
+      ],
+      "family": "Linux indexed buffer overflow candidates",
+      "priority": "medium",
+      "status": "candidate_only",
+      "why_relevant": "Linux strict bounds/FORTIFY discussion lists these as array-index overflows; selected cases may become field-sensitive indexed-access replays after source triage.",
+      "blockers": [
+        "Need distinguish neighboring-field intra-object bugs from object-level/flexible-array bugs",
+        "Need original vulnerable revision and safe/overflow triggers",
+        "Need binary-recovered metadata logs"
+      ],
+      "sources": [
+        "https://git.zx2c4.com/linux-rng/commit/lib/Makefile?h=jd%2Fvdso-test-harness&id=f68f2ff91512c199ec24883001245912afc17873",
+        "https://nvd.nist.gov/vuln/detail/cve-2019-17666",
+        "https://access.redhat.com/security/cve/cve-2021-28952"
+      ]
+    },
+    {
+      "candidate_id": "shannon_baseband_cve_2023_26072_26076",
+      "cves": [
+        "CVE-2023-26072",
+        "CVE-2023-26073",
+        "CVE-2023-26074",
+        "CVE-2023-26075",
+        "CVE-2023-26076"
+      ],
+      "family": "Samsung Exynos Shannon/baseband protocol parsing intra-object overflows",
+      "priority": "low",
+      "status": "candidate_only",
+      "why_relevant": "The repository already has CVE-derived harnesses and public reports describe the vulnerability class.",
+      "blockers": [
+        "Need original firmware/function extraction",
+        "Need reproducible modem/baseband trigger inputs",
+        "Need safe controls and binary-recovered replay logs"
+      ],
+      "sources": [
+        "https://projectzero.google/2023/03/multiple-internet-to-baseband-remote-rce.html",
+        "https://semiconductor.samsung.com/support/quality-support/product-security-updates/cve-2023-26076/"
+      ]
+    }
+  ]
+}

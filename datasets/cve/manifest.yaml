@@ -1,0 +1,614 @@
+{
+  "cases": [
+    {
+      "cve_id": "CVE-2022-3628",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "eventbuf",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 80,
+          "object_type": "struct brcmf_usb_devinfo"
+        }
+      ],
+      "id": "cve_2022_3628_brcmfmac_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "notes": "CVE-derived userland harness; not an exact kernel-driver replay.",
+      "project": "linux/brcmfmac",
+      "references": [
+        "https://seclists.org/oss-sec/2022/q4/60"
+      ],
+      "source": "harnesses/cve_2022_3628_brcmfmac_derived_overflow.c",
+      "tags": [
+        "kernel-derived",
+        "heap",
+        "memcpy",
+        "function-pointer-adjacent"
+      ],
+      "title": "Derived brcmfmac USB event buffer overflow into adjacent callback state",
+      "vulnerable_version": "Linux brcmfmac before upstream fix discussion in 2022-10"
+    },
+    {
+      "cve_id": "CVE-2022-3628",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "eventbuf",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 80,
+          "object_type": "struct brcmf_usb_devinfo"
+        }
+      ],
+      "id": "cve_2022_3628_brcmfmac_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "linux/brcmfmac",
+      "references": [
+        "https://seclists.org/oss-sec/2022/q4/60"
+      ],
+      "source": "harnesses/cve_2022_3628_brcmfmac_derived_no_bug.c",
+      "tags": [
+        "kernel-derived",
+        "heap",
+        "memcpy",
+        "negative"
+      ],
+      "title": "Negative control for the brcmfmac-derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-26075",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "service_area_list",
+          "field_offset": 8,
+          "field_size": 32,
+          "kind": 3,
+          "object_size": 48,
+          "object_type": "struct nrmm_msg_codec"
+        }
+      ],
+      "id": "cve_2023_26075_shannon_msgcodec_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "notes": "CVE-derived userland harness from public advisory shape; not a vendor firmware exact replay.",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26075",
+        "http://packetstormsecurity.com/files/171387/Shannon-Baseband-NrmmMsgCodec-Intra-Object-Overflow.html"
+      ],
+      "source": "harnesses/cve_2023_26075_shannon_msgcodec_derived_overflow.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memmove",
+        "baseband"
+      ],
+      "title": "Derived NrmmMsgCodec service-area-list field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-26075",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "service_area_list",
+          "field_offset": 8,
+          "field_size": 32,
+          "kind": 3,
+          "object_size": 48,
+          "object_type": "struct nrmm_msg_codec"
+        }
+      ],
+      "id": "cve_2023_26075_shannon_msgcodec_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26075"
+      ],
+      "source": "harnesses/cve_2023_26075_shannon_msgcodec_derived_no_bug.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memmove",
+        "negative"
+      ],
+      "title": "Negative control for the Shannon-derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-26076",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "reserved_options",
+          "field_offset": 8,
+          "field_size": 24,
+          "kind": 3,
+          "object_size": 40,
+          "object_type": "struct nrsm_pco_codec"
+        }
+      ],
+      "id": "cve_2023_26076_shannon_sm_pco_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "notes": "CVE-derived userland harness from public Samsung/Shannon advisory shape.",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26076"
+      ],
+      "source": "harnesses/cve_2023_26076_shannon_sm_pco_derived_overflow.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memcpy",
+        "baseband"
+      ],
+      "title": "Derived NrSmPcoCodec reserved-options field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-26076",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "reserved_options",
+          "field_offset": 8,
+          "field_size": 24,
+          "kind": 3,
+          "object_size": 40,
+          "object_type": "struct nrsm_pco_codec"
+        }
+      ],
+      "id": "cve_2023_26076_shannon_sm_pco_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26076"
+      ],
+      "source": "harnesses/cve_2023_26076_shannon_sm_pco_derived_no_bug.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memcpy",
+        "negative"
+      ],
+      "title": "Negative control for the Shannon SM PCO derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-26072",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "numbers",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 72,
+          "object_type": "struct nrmm_emergency_list"
+        }
+      ],
+      "id": "cve_2023_26072_shannon_emergency_list_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26072"
+      ],
+      "source": "harnesses/cve_2023_26072_shannon_emergency_list_derived_overflow.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memcpy",
+        "baseband"
+      ],
+      "title": "Derived emergency-number-list heap field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-26072",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "numbers",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 72,
+          "object_type": "struct nrmm_emergency_list"
+        }
+      ],
+      "id": "cve_2023_26072_shannon_emergency_list_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26072"
+      ],
+      "source": "harnesses/cve_2023_26072_shannon_emergency_list_derived_no_bug.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memcpy",
+        "negative"
+      ],
+      "title": "Negative control for the Shannon emergency-list derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-26073",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "entries",
+          "field_offset": 0,
+          "field_size": 48,
+          "kind": 3,
+          "object_size": 56,
+          "object_type": "struct nrmm_extended_emergency_list"
+        }
+      ],
+      "id": "cve_2023_26073_shannon_extended_emergency_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26073"
+      ],
+      "source": "harnesses/cve_2023_26073_shannon_extended_emergency_derived_overflow.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memmove",
+        "baseband"
+      ],
+      "title": "Derived extended-emergency-number-list field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-26073",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "entries",
+          "field_offset": 0,
+          "field_size": 48,
+          "kind": 3,
+          "object_size": 56,
+          "object_type": "struct nrmm_extended_emergency_list"
+        }
+      ],
+      "id": "cve_2023_26073_shannon_extended_emergency_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26073"
+      ],
+      "source": "harnesses/cve_2023_26073_shannon_extended_emergency_derived_no_bug.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memmove",
+        "negative"
+      ],
+      "title": "Negative control for the Shannon extended-emergency derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-26074",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "definitions",
+          "field_offset": 0,
+          "field_size": 40,
+          "kind": 3,
+          "object_size": 48,
+          "object_type": "struct nrmm_access_category"
+        }
+      ],
+      "id": "cve_2023_26074_shannon_access_category_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26074"
+      ],
+      "source": "harnesses/cve_2023_26074_shannon_access_category_derived_overflow.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memset",
+        "baseband"
+      ],
+      "title": "Derived operator-defined access-category field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-26074",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "definitions",
+          "field_offset": 0,
+          "field_size": 40,
+          "kind": 3,
+          "object_size": 48,
+          "object_type": "struct nrmm_access_category"
+        }
+      ],
+      "id": "cve_2023_26074_shannon_access_category_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "samsung/shannon-baseband",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-26074"
+      ],
+      "source": "harnesses/cve_2023_26074_shannon_access_category_derived_no_bug.c",
+      "tags": [
+        "firmware-derived",
+        "heap",
+        "memset",
+        "negative"
+      ],
+      "title": "Negative control for the Shannon access-category derived layout"
+    },
+    {
+      "cve_id": "CVE-2023-49287",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "path",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 100,
+          "object_type": "struct tinydir_file"
+        }
+      ],
+      "id": "cve_2023_49287_tinydir_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "cxong/tinydir",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2023-49287",
+        "https://github.com/cxong/tinydir/security/advisories/GHSA-jf5r-wgf4-qhxf"
+      ],
+      "source": "harnesses/cve_2023_49287_tinydir_derived_overflow.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "strcpy"
+      ],
+      "title": "Derived tinydir_file_open path field overflow"
+    },
+    {
+      "cve_id": "CVE-2023-49287",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "path",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 100,
+          "object_type": "struct tinydir_file"
+        }
+      ],
+      "id": "cve_2023_49287_tinydir_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "cxong/tinydir",
+      "references": [
+        "https://github.com/cxong/tinydir/security/advisories/GHSA-jf5r-wgf4-qhxf"
+      ],
+      "source": "harnesses/cve_2023_49287_tinydir_derived_no_bug.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "strcpy",
+        "negative"
+      ],
+      "title": "Negative control for the TinyDir-derived layout"
+    },
+    {
+      "cve_id": "CVE-2015-1359",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "glyph_name",
+          "field_offset": 0,
+          "field_size": 32,
+          "kind": 3,
+          "object_size": 44,
+          "object_type": "struct pdfium_font_map"
+        }
+      ],
+      "id": "cve_2015_1359_pdfium_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "chromium/pdfium",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2015-1359"
+      ],
+      "source": "harnesses/cve_2015_1359_pdfium_derived_overflow.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "strcpy",
+        "off-by-one"
+      ],
+      "title": "Derived PDFium glyph-name off-by-one field overflow"
+    },
+    {
+      "cve_id": "CVE-2015-1359",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "glyph_name",
+          "field_offset": 0,
+          "field_size": 32,
+          "kind": 3,
+          "object_size": 44,
+          "object_type": "struct pdfium_font_map"
+        }
+      ],
+      "id": "cve_2015_1359_pdfium_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "chromium/pdfium",
+      "references": [
+        "https://nvd.nist.gov/vuln/detail/CVE-2015-1359"
+      ],
+      "source": "harnesses/cve_2015_1359_pdfium_derived_no_bug.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "strcpy",
+        "negative"
+      ],
+      "title": "Negative control for the PDFium-derived layout"
+    },
+    {
+      "cve_id": "CVE-2022-3602",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "decoded",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 72,
+          "object_type": "struct openssl_punycode_frame"
+        }
+      ],
+      "id": "cve_2022_3602_openssl_punycode_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "openssl/openssl",
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3602"
+      ],
+      "source": "harnesses/cve_2022_3602_openssl_punycode_derived_overflow.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "memcpy",
+        "four-byte-overflow"
+      ],
+      "title": "Derived OpenSSL punycode four-byte field overflow"
+    },
+    {
+      "cve_id": "CVE-2022-3602",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "decoded",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 72,
+          "object_type": "struct openssl_punycode_frame"
+        }
+      ],
+      "id": "cve_2022_3602_openssl_punycode_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "openssl/openssl",
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt"
+      ],
+      "source": "harnesses/cve_2022_3602_openssl_punycode_derived_no_bug.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "memcpy",
+        "negative"
+      ],
+      "title": "Negative control for the OpenSSL CVE-2022-3602 derived layout"
+    },
+    {
+      "cve_id": "CVE-2022-3786",
+      "expected_bug": true,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "decoded",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 92,
+          "object_type": "struct openssl_name_constraint_frame"
+        }
+      ],
+      "id": "cve_2022_3786_openssl_punycode_derived_overflow",
+      "intra_object_ground_truth": true,
+      "mode": "derived_harness",
+      "project": "openssl/openssl",
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt",
+        "https://nvd.nist.gov/vuln/detail/CVE-2022-3786"
+      ],
+      "source": "harnesses/cve_2022_3786_openssl_punycode_derived_overflow.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "memset",
+        "variable-length-overflow"
+      ],
+      "title": "Derived OpenSSL punycode variable-length field overflow"
+    },
+    {
+      "cve_id": "CVE-2022-3786",
+      "expected_bug": false,
+      "fields": [
+        {
+          "confidence": 100,
+          "field_name": "decoded",
+          "field_offset": 0,
+          "field_size": 64,
+          "kind": 3,
+          "object_size": 92,
+          "object_type": "struct openssl_name_constraint_frame"
+        }
+      ],
+      "id": "cve_2022_3786_openssl_punycode_derived_no_bug",
+      "intra_object_ground_truth": true,
+      "mode": "negative_control",
+      "project": "openssl/openssl",
+      "references": [
+        "https://www.openssl.org/news/secadv/20221101.txt"
+      ],
+      "source": "harnesses/cve_2022_3786_openssl_punycode_derived_no_bug.c",
+      "tags": [
+        "userland-derived",
+        "heap",
+        "memset",
+        "negative"
+      ],
+      "title": "Negative control for the OpenSSL CVE-2022-3786 derived layout"
+    }
+  ],
+  "description": "Starter corpus for real-CVE evaluation. Current entries are CVE-derived userland harnesses with explicit intra-object ground truth; exact repro cases can be added with binary/source/run_args entries.",
+  "name": "boasan-cve-seed-corpus",
+  "schema_version": 1
+}
