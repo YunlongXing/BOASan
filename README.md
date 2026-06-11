@@ -79,6 +79,7 @@ cd BOASan
 
 python3 -m venv .venv
 . .venv/bin/activate
+pip install -r requirements-lock.txt
 pip install -e ".[dev]"
 ```
 
@@ -91,8 +92,18 @@ Build the runtime:
 Run unit tests:
 
 ```bash
-python3 -m pytest tests/unit -q
+./scripts/reproduce_unit.sh
 ```
+
+For a self-contained artifact walkthrough, see `ARTIFACT.md`. The repository
+also includes a `Dockerfile`, a pinned `requirements-lock.txt`, GitHub Actions
+unit-test CI, summary-result hashes in
+`results/remote-2026-06-11/SHA256SUMS`, and reproduction helpers:
+
+- `scripts/reproduce_unit.sh`
+- `scripts/reproduce_synthetic.sh`
+- `scripts/reproduce_e9patch_v7_matrix.sh`
+- `scripts/reproduce_target24.sh`
 
 ## Quick Start
 
@@ -208,4 +219,3 @@ Out of scope for this prototype:
 
 The key design choice is to recover only the field ranges needed for
 sanitizer-oriented checks, rather than reconstructing full source-level types.
-
