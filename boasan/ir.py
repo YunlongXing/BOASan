@@ -170,6 +170,7 @@ class Instruction:
     section: str = ".text"
     symbol: str | None = None
     memory_operands: list[MemoryOperand] = field(default_factory=list)
+    registers_written: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.memory_operands and self.operands:
@@ -241,6 +242,9 @@ class ObjectCandidate:
     allocation_site: int | None
     confidence: float
     evidence: list[str] = field(default_factory=list)
+    source_object_id: str | None = None
+    source_offset: int = 0
+    subobject_bound_hint: int | None = None
 
 
 @dataclass
@@ -252,6 +256,8 @@ class FieldCandidate:
     confidence: float
     evidence: list[str] = field(default_factory=list)
     allow_intra_object_check: bool = False
+    independent_boundary: bool = False
+    exact_bulk_lengths: tuple[int, ...] = ()
 
 
 @dataclass
@@ -288,6 +294,9 @@ class MemoryAccess:
     needs_check: bool = False
     fatal_check: bool = False
     optional_warning: bool = False
+    live_base_reg: str | None = None
+    live_base_offset: int = 0
+    live_base_stack_disp: int | None = None
 
     def __post_init__(self) -> None:
         if self.instr_addr is None:

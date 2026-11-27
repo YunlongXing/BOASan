@@ -5,11 +5,15 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
+.DS_Store
+*.aux
+*.log
+/out/
+/results/
 
 tests/synthetic/intra_object_1
 tests/synthetic/intra_object_2
 tests/synthetic/no_bug_1
-tests/synthetic/*.stripped
 tests/synthetic/out/
 tests/synthetic/*.o
 tests/synthetic/*.dSYM/

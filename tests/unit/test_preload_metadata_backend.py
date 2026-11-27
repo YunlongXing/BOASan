@@ -54,7 +54,7 @@ def test_generate_preload_metadata_from_binary_analysis_dir(tmp_path):
     )
 
     assert result.entry_count == 1
-    assert (tmp_path / "boasan_preload.meta").read_text(encoding="utf-8").splitlines()[-1] == "20 0 16 3 95"
+    assert (tmp_path / "boasan_preload.meta").read_text(encoding="utf-8").splitlines()[-1] == "0x1000 20 0 16 3 95"
     summary = read_json(tmp_path / "boasan_preload.json")
     assert summary["entries"][0]["source"] == "bulk_access"
 

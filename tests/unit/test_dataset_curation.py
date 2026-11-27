@@ -141,3 +141,39 @@ def test_curate_juliet_groups_cpp_83_bad_good_and_driver_files(tmp_path):
     assert cases[0].flow_variant == "83"
     assert len(cases[0].source_files) == 4
     assert cases[0].language == "c++"
+
+
+def test_curate_juliet_excludes_struct_array_allocation_overflow(tmp_path):
+    root = tmp_path / "Juliet"
+    base = root / "testcases" / "CWE122_Heap_Based_Buffer_Overflow" / "s08"
+    common = "typedef struct { int x; int y; } twoIntsStruct;\n"
+    _write(
+        base / "CWE122_Heap_Based_Buffer_Overflow__c_CWE805_struct_memcpy_01.c",
+        common + "void bad(void) { twoIntsStruct *data = malloc(50*sizeof(twoIntsStruct)); "
+        "twoIntsStruct source[100]; memcpy(data, source, 100*sizeof(twoIntsStruct)); }",
+    )
+    _write(
+        base / "CWE122_Heap_Based_Buffer_Overflow__c_CWE805_struct_loop_01.c",
+        common + "void bad(void) { twoIntsStruct *data = malloc(50*sizeof(twoIntsStruct)); "
+        "twoIntsStruct source[100]; for (size_t i = 0; i < 100; i++) data[i] = source[i]; }",
+    )
+
+    assert curate_juliet_intra_object_cases(root) == []
+
+
+def test_curate_juliet_excludes_class_array_allocation_overflow(tmp_path):
+    root = tmp_path / "Juliet"
+    base = root / "testcases" / "CWE122_Heap_Based_Buffer_Overflow" / "s03"
+    common = "class TwoIntsClass { public: int x; int y; };\n"
+    _write(
+        base / "CWE122_Heap_Based_Buffer_Overflow__cpp_CWE805_class_memcpy_01.cpp",
+        common + "void bad() { TwoIntsClass *data = new TwoIntsClass[50]; "
+        "TwoIntsClass source[100]; memcpy(data, source, 100*sizeof(TwoIntsClass)); }",
+    )
+    _write(
+        base / "CWE122_Heap_Based_Buffer_Overflow__cpp_CWE805_class_loop_01.cpp",
+        common + "void bad() { TwoIntsClass *data = new TwoIntsClass[50]; "
+        "TwoIntsClass source[100]; for (size_t i = 0; i < 100; i++) data[i] = source[i]; }",
+    )
+
+    assert curate_juliet_intra_object_cases(root) == []

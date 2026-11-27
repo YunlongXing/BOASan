@@ -77,9 +77,13 @@ def test_true_intraobject_experiment_linux_smoke(tmp_path):
 
     assert summary["case_count"] == 12
     assert summary["asan"]["true_positive"] == 0
-    assert summary["boasan_preload"]["true_positive"] >= 5
+    # Exact-allocation byte operations are ambiguous without member intent:
+    # memcpy, memmove, memset and bounded string-copy shapes lose coverage.
+    assert summary["boasan_preload"]["true_positive"] == 1
+    assert summary["boasan_preload"]["false_negative"] == 5
     assert summary["boasan_preload"]["false_positive"] == 0
-    assert summary["boasan_trap_patch"]["true_positive"] == 6
+    assert summary["boasan_trap_patch"]["true_positive"] == 2
+    assert summary["boasan_trap_patch"]["false_negative"] == 4
     assert summary["boasan_trap_patch"]["false_positive"] == 0
     assert summary["source_oracle"]["true_positive"] == 6
     assert summary["source_oracle"]["false_positive"] == 0

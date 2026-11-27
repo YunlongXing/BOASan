@@ -307,13 +307,15 @@ def _plt_stub_map(image: BinaryInfo) -> dict[int, str]:
 
 
 def _call_target_name(image: BinaryInfo, instruction: Instruction, plt_map: dict[int, str]) -> str | None:
+    if instruction.mnemonic == "jmp":
+        if instruction.operands:
+            target = instruction.operands[0]
+            if target.kind == "imm" and target.imm in plt_map:
+                name = canonical_import_name(plt_map[target.imm]) or plt_map[target.imm]
+                return name if name in MEMORY_ROUTINES else None
+        return None
     if instruction.mnemonic != "call":
         return None
-
-    for token in [instruction.op_str, instruction.symbol or "", instruction.function or ""]:
-        for interesting in ALLOCATORS | MEMORY_ROUTINES | {"free"}:
-            if interesting in token:
-                return interesting
 
     if instruction.operands:
         target = instruction.operands[0]
@@ -321,7 +323,7 @@ def _call_target_name(image: BinaryInfo, instruction: Instruction, plt_map: dict
             if target.imm in plt_map:
                 return canonical_import_name(plt_map[target.imm]) or plt_map[target.imm]
             symbol = image.nearest_symbol(target.imm)
-            if symbol is not None:
+            if symbol is not None and symbol.address == target.imm:
                 return canonical_import_name(symbol.raw_name or symbol.name) or symbol.name
         if target.kind == "mem":
             effective = _rip_target(instruction, target)
@@ -329,6 +331,9 @@ def _call_target_name(image: BinaryInfo, instruction: Instruction, plt_map: dict
                 for relocation in image.relocations:
                     if relocation.offset == effective and relocation.symbol_name:
                         return canonical_import_name(relocation.symbol_name) or relocation.symbol_name
+    for interesting in ALLOCATORS | MEMORY_ROUTINES | {"free"}:
+        if interesting in instruction.op_str:
+            return interesting
     return None
 
 
@@ -376,6 +381,13 @@ def _direct_call_target(instruction: Instruction) -> int | None:
     if target.kind == "imm":
         return target.imm
     return None
+
+
+def _direct_tail_jump_target(instruction: Instruction) -> int | None:
+    if instruction.mnemonic != "jmp" or not instruction.operands:
+        return None
+    target = instruction.operands[0]
+    return target.imm if target.kind == "imm" else None
 
 
 def _function_name_for_address(functions: list[Function] | None, address: int | None) -> str | None:
@@ -438,63 +450,217 @@ def recover_heap_objects(
     return objects
 
 
-def recover_heap_argument_objects(
+def _returned_heap_origin(
+    group: list[Instruction],
+    heap_objects: list[ObjectCandidate],
+) -> ObjectCandidate | None:
+    """Accept a wrapper only when every return is its heap pointer or NULL."""
+    from .disasm import build_cfg
+    from .field_recovery import _update_aliases
+    from .pointer_state import instruction_states, ref_matches
+
+    known = [obj for obj in heap_objects if obj.size is not None and obj.confidence >= 0.8]
+    if not known or not group:
+        return None
+    graph = build_cfg(group)
+    by_address = {ins.address: ins for ins in group}
+    states = instruction_states(heap_objects, group, _update_aliases)
+    returned: set[str] = set()
+    visited: set[int] = set()
+    pending = [pred for ins in group if ins.mnemonic.startswith("ret")
+               for pred in graph.predecessors(ins.address)]
+    if not pending:
+        return None
+    while pending:
+        address = pending.pop()
+        if address in visited:
+            continue
+        visited.add(address)
+        if len(visited) > 4096:
+            return None
+        instruction = by_address[address]
+        writes_rax = (_instruction_writes_reg(instruction, "rax") or
+                      instruction.mnemonic == "call" or
+                      any(_canonical_reg(reg) == "rax" for reg in instruction.registers_written))
+        if writes_rax:
+            if (instruction.mnemonic in {"mov", "xor"} and
+                    len(instruction.operands) >= 2 and
+                    ((instruction.mnemonic == "mov" and instruction.operands[1].kind == "imm" and
+                      instruction.operands[1].imm == 0) or
+                     (instruction.mnemonic == "xor" and
+                      _is_reg_operand(instruction.operands[1], "rax")))):
+                returned.add("null")
+                continue
+            after = dict(states.get(address, {}))
+            _update_aliases(after, heap_objects, instruction)
+            ref = after.get("rax")
+            matches = [obj.id for obj in known if ref_matches(ref, obj.id) and
+                       ref[1] == 0 and not ref[2]]
+            if len(matches) != 1:
+                return None
+            returned.add(matches[0])
+            continue
+        predecessors = list(graph.predecessors(address))
+        if not predecessors:
+            return None
+        pending.extend(predecessors)
+    origins = returned - {"null"}
+    if len(origins) != 1:
+        return None
+    return next(obj for obj in known if obj.id in origins)
+
+
+def recover_heap_return_objects(
     image: BinaryInfo,
     instructions: list[Instruction],
     heap_objects: list[ObjectCandidate],
     functions: list[Function] | None = None,
 ) -> list[ObjectCandidate]:
+    """Carry a proven allocator-returning wrapper into its direct callers."""
+    grouped = _function_instruction_groups(instructions, functions)
+    heap_by_function: dict[str | None, list[ObjectCandidate]] = defaultdict(list)
+    for obj in heap_objects:
+        heap_by_function[obj.function].append(obj)
+    summaries: dict[int, ObjectCandidate] = {}
+    if functions:
+        for function in functions:
+            name = function.name or f"sub_{function.start:x}"
+            origin = _returned_heap_origin(function.instructions, heap_by_function.get(name, []))
+            if origin is not None:
+                summaries[function.start] = origin
+    result: list[ObjectCandidate] = []
+    for function_name, group in grouped:
+        for index, instruction in enumerate(group):
+            target = _direct_call_target(instruction)
+            origin = summaries.get(target) if target is not None else None
+            if origin is None:
+                continue
+            result.append(ObjectCandidate(
+                id=f"heap:0x{instruction.address:x}",
+                kind="heap",
+                base_expr=_return_holder_after(group, index),
+                size=origin.size,
+                function=function_name,
+                allocation_site=instruction.address,
+                confidence=min(origin.confidence, 0.82),
+                evidence=[
+                    f"0x{instruction.address:x} calls allocator-returning function",
+                    f"return provenance verified from {origin.id}",
+                ],
+                source_object_id=origin.id,
+            ))
+    return result
+
+
+def recover_heap_argument_objects(
+    image: BinaryInfo,
+    instructions: list[Instruction],
+    heap_objects: list[ObjectCandidate],
+    functions: list[Function] | None = None,
+    max_depth: int = 4,
+    max_candidates: int = 4096,
+) -> list[ObjectCandidate]:
+    from .field_recovery import _update_aliases
+    from .pointer_state import instruction_states, object_ids
     plt_map = _plt_stub_map(image)
-    heap_by_expr = {obj.base_expr: obj for obj in heap_objects if obj.kind == "heap"}
-    heap_base_registers = {
-        _canonical_reg(expr)
-        for expr in heap_by_expr
-        if _canonical_reg(expr) is not None
-    }
     groups_by_name = {
         name: group
         for name, group in _function_instruction_groups(instructions, functions)
         if name is not None
     }
     objects: list[ObjectCandidate] = []
-    for function_name, group in _function_instruction_groups(instructions, functions):
-        for index, instruction in enumerate(group):
-            target_name = _function_name_for_address(functions, _direct_call_target(instruction))
-            if target_name is None:
-                target_name = canonical_import_name(_call_target_name(image, instruction, plt_map))
-            if not target_name or target_name in ALLOCATORS or target_name in MEMORY_ROUTINES or target_name == "free":
+    frontier = heap_objects
+    seen: set[tuple[str, str, int | None, int]] = set()
+    parent: dict[str, str] = {}
+    for _ in range(max_depth):
+        next_frontier: list[ObjectCandidate] = []
+        for function_name, group in _function_instruction_groups(instructions, functions):
+            scoped = [obj for obj in frontier if obj.function == function_name]
+            if not scoped:
                 continue
-            for arg_reg in SYSV_ARG_REGISTERS:
-                expr = _trace_register_expr_before(
-                    group,
-                    index,
-                    arg_reg,
-                    stop_registers=heap_base_registers,
-                )
-                if expr is None:
+            states = instruction_states(scoped, group, _update_aliases,
+                {ins.address: _call_target_name(image, ins, plt_map)
+                 for ins in group if ins.mnemonic == "call"})
+            by_id = {obj.id: obj for obj in scoped}
+            for instruction in group:
+                before = states.get(instruction.address, {})
+                target_name = _function_name_for_address(functions, _direct_call_target(instruction))
+                if target_name is None and instruction.mnemonic == "jmp":
+                    target_name = _function_name_for_address(
+                        functions, _direct_tail_jump_target(instruction)
+                    )
+                if target_name is None and instruction.mnemonic == "call":
+                    target_name = canonical_import_name(_call_target_name(image, instruction, plt_map))
+                if target_name not in groups_by_name or target_name == function_name:
                     continue
-                source = heap_by_expr.get(expr)
-                if source is None:
-                    continue
-                target_base_expr = _argument_storage_expr(groups_by_name.get(target_name), arg_reg)
-                evidence = [
-                    f"{_addr(instruction.address)} passes {source.id} to {target_name} in {arg_reg}",
-                    f"{target_name} tracks {arg_reg} as {target_base_expr}",
-                    f"argument object derived from allocation at {_addr(source.allocation_site)}",
-                ]
-                objects.append(
-                    ObjectCandidate(
-                        id=f"heaparg:{target_name}:{arg_reg}:{_addr(source.allocation_site)}",
+                arg_sources: list[tuple[str, ObjectCandidate, int]] = []
+                for arg_reg in SYSV_ARG_REGISTERS:
+                    ref = before.get(arg_reg)
+                    if ref is None or ref[1] < 0 or ref[2]:
+                        continue
+                    for source_id in object_ids(ref):
+                        source = by_id.get(source_id)
+                        if source is None or (ref[1] > 0 and
+                                              (source.size is None or ref[1] >= source.size)):
+                            continue
+                        arg_sources.append((arg_reg, source, ref[1]))
+                for arg_reg, source, offset in arg_sources:
+                    origin_offset = source.source_offset + offset if source.source_object_id else offset
+                    origin_id = source.source_object_id or (source.id if offset else None)
+                    key = (target_name, arg_reg, source.allocation_site, origin_offset)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    target_base_expr = _argument_storage_expr(groups_by_name[target_name], arg_reg)
+                    following = [other_offset for _, other_source, other_offset in arg_sources
+                                 if other_source.id == source.id and other_offset > offset]
+                    bound_hint = min(following) - offset if following else None
+                    if source.subobject_bound_hint is not None and offset < source.subobject_bound_hint:
+                        inherited = source.subobject_bound_hint - offset
+                        bound_hint = min(bound_hint, inherited) if bound_hint is not None else inherited
+                    suffix = f":off_{origin_offset:x}" if origin_id else ""
+                    candidate = ObjectCandidate(
+                        id=f"heaparg:{target_name}:{arg_reg}:{_addr(source.allocation_site)}{suffix}",
                         kind="heap",
                         base_expr=target_base_expr,
-                        size=source.size,
+                        size=source.size - offset if source.size is not None else None,
                         function=target_name,
                         allocation_site=source.allocation_site,
-                        confidence=round(max(0.0, min(0.88, source.confidence - 0.01)), 2),
-                        evidence=evidence,
+                        confidence=round(max(
+                            0.8 if source.confidence >= 0.8 and offset == 0 else 0.0,
+                            min(0.88, source.confidence - 0.01),
+                        ), 2),
+                        evidence=[
+                            f"{_addr(instruction.address)} passes {source.id}+0x{offset:x} to {target_name} in {arg_reg}",
+                            f"{target_name} tracks {arg_reg} as {target_base_expr}",
+                            f"argument object derived from allocation at {_addr(source.allocation_site)}",
+                        ],
+                        source_object_id=origin_id,
+                        source_offset=origin_offset,
+                        subobject_bound_hint=bound_hint,
                     )
-                )
-    return objects
+                    objects.append(candidate)
+                    parent[candidate.id] = source.id
+                    next_frontier.append(candidate)
+                    if len(objects) >= max_candidates:
+                        return []
+        if not next_frontier:
+            break
+        frontier = next_frontier
+    allocation_sites: dict[tuple[str | None, str], set[tuple[int | None, int]]] = defaultdict(set)
+    for obj in objects:
+        arg_reg = obj.id.split(":")[2]
+        allocation_sites[(obj.function, arg_reg)].add((obj.allocation_site, obj.source_offset))
+    invalid = {
+        obj.id for obj in objects
+        if len(allocation_sites[(obj.function, obj.id.split(":")[2])]) > 1
+    }
+    while True:
+        descendants = {obj.id for obj in objects if parent[obj.id] in invalid}
+        if descendants <= invalid:
+            break
+        invalid.update(descendants)
+    return [obj for obj in objects if obj.id not in invalid]
 
 
 def _stack_spans(instructions: Iterable[Instruction]) -> list[_StackSpan]:
@@ -699,6 +865,7 @@ def recover_object_candidates(
     """Recover heap, stack, and global object candidates for Phase 3."""
     candidates: list[ObjectCandidate] = []
     heap_objects = recover_heap_objects(image, instructions, functions)
+    heap_objects.extend(recover_heap_return_objects(image, instructions, heap_objects, functions))
     candidates.extend(heap_objects)
     candidates.extend(recover_heap_argument_objects(image, instructions, heap_objects, functions))
     candidates.extend(recover_stack_objects(image, instructions, functions))

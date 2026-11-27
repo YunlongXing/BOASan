@@ -30,6 +30,7 @@ class PreloadMetadataEntry:
     confidence: int
     source: str
     reason: str
+    allocation_site: int | None = None
 
 
 @dataclass
@@ -53,6 +54,17 @@ def _confidence_byte(value: Any) -> int:
     if numeric <= 1.0:
         numeric *= 100.0
     return max(0, min(100, int(round(numeric))))
+
+
+def _allocation_site(obj: dict[str, Any]) -> int | None:
+    value = obj.get("allocation_site")
+    if value is None:
+        return None
+    try:
+        site = int(value)
+    except (TypeError, ValueError):
+        return None
+    return site if site >= 0 else None
 
 
 def _bulk_write_field_ids(accesses: list[dict[str, Any]]) -> set[str]:
@@ -101,7 +113,7 @@ def build_preload_metadata_entries(
     """Build LD_PRELOAD runtime sidecar entries from binary analysis output."""
     object_by_id = {str(obj.get("id")): obj for obj in objects}
     bulk_field_ids = _bulk_write_field_ids(accesses or [])
-    entries: dict[tuple[int, int, int, int], PreloadMetadataEntry] = {}
+    entries: dict[tuple[int | None, int, int, int, int], PreloadMetadataEntry] = {}
     skipped: list[dict[str, Any]] = []
 
     for field in fields:
@@ -133,6 +145,9 @@ def build_preload_metadata_entries(
         if field_offset < 0 or field_offset + field_size > object_size:
             skipped.append({"object_id": object_id, "field": field_id, "reason": "field outside object bounds"})
             continue
+        if field_offset + field_size == object_size:
+            skipped.append({"object_id": object_id, "field": field_id, "reason": "allocation-tail region has no enclosing intra-object boundary"})
+            continue
         if object_confidence < min_object_confidence:
             skipped.append({"object_id": object_id, "field": field_id, "reason": "low object confidence"})
             continue
@@ -154,7 +169,8 @@ def build_preload_metadata_entries(
             continue
 
         kind = FIELD_KIND_IDS.get(str(field.get("kind", "unknown")), 0)
-        key = (object_size, field_offset, field_size, kind)
+        allocation_site = _allocation_site(obj)
+        key = (allocation_site, object_size, field_offset, field_size, kind)
         source = "bulk_access" if has_bulk_access else "field_evidence"
         entries[key] = PreloadMetadataEntry(
             object_id=object_id,
@@ -166,6 +182,7 @@ def build_preload_metadata_entries(
             confidence=_confidence_byte(field_confidence),
             source=source,
             reason="binary-recovered heap array field with bulk/string evidence",
+            allocation_site=allocation_site,
         )
 
     if include_layout_gaps:
@@ -180,7 +197,7 @@ def build_preload_metadata_entries(
         )
         skipped.extend(gap_skipped)
         for entry in gap_entries:
-            key = (entry.object_size, entry.field_offset, entry.field_size, entry.kind)
+            key = (entry.allocation_site, entry.object_size, entry.field_offset, entry.field_size, entry.kind)
             entries.setdefault(key, entry)
 
     entry_values = list(entries.values())
@@ -225,7 +242,7 @@ def _coalesce_indexed_prefix_subfields(
         entries_by_object.setdefault(entry.object_id, []).append(entry)
 
     replacements: list[PreloadMetadataEntry] = []
-    remove_keys: set[tuple[str, int, int, int]] = set()
+    remove_keys: set[tuple[str, int | None, int, int, int]] = set()
     skipped: list[dict[str, Any]] = []
     array_kind = FIELD_KIND_IDS["array"]
     for object_id, object_entries in entries_by_object.items():
@@ -237,6 +254,7 @@ def _coalesce_indexed_prefix_subfields(
             object_confidence = float(obj.get("confidence", 0.0))
         except (KeyError, TypeError, ValueError):
             continue
+        allocation_site = _allocation_site(obj)
         if object_size <= 0 or object_confidence < min_object_confidence:
             continue
 
@@ -297,7 +315,7 @@ def _coalesce_indexed_prefix_subfields(
 
         confidence = min(entry.confidence for entry in prefix)
         for entry in prefix:
-            remove_keys.add((entry.object_id, entry.field_offset, entry.field_size, entry.kind))
+            remove_keys.add((entry.object_id, entry.allocation_site, entry.field_offset, entry.field_size, entry.kind))
         replacements.append(
             PreloadMetadataEntry(
                 object_id=object_id,
@@ -309,6 +327,7 @@ def _coalesce_indexed_prefix_subfields(
                 confidence=confidence,
                 source="coalesced_indexed_subfields",
                 reason="coalesced binary-recovered indexed subfields into one array-of-struct field",
+                allocation_site=allocation_site,
             )
         )
 
@@ -317,7 +336,7 @@ def _coalesce_indexed_prefix_subfields(
 
     filtered = [
         entry for entry in entries
-        if (entry.object_id, entry.field_offset, entry.field_size, entry.kind) not in remove_keys
+        if (entry.object_id, entry.allocation_site, entry.field_offset, entry.field_size, entry.kind) not in remove_keys
     ]
     filtered.extend(replacements)
     return filtered, skipped
@@ -358,6 +377,7 @@ def _layout_gap_entries(
             object_confidence = float(obj.get("confidence", 0.0))
         except (KeyError, TypeError, ValueError):
             continue
+        allocation_site = _allocation_site(obj)
         if object_size <= 0 or object_confidence < min_object_confidence:
             continue
         if require_unique_object_size and heap_size_counts.get(object_size, 0) > 1:
@@ -415,6 +435,7 @@ def _layout_gap_entries(
                     confidence=_confidence_byte(confidence),
                     source="layout_gap",
                     reason="binary-recovered heap layout gap before high-confidence field boundary",
+                    allocation_site=allocation_site,
                 )
             )
             prefix_size = _common_prefix_array_size(size, COMMON_PREFIX_MIN_REMAINDER) if split_common_prefix_arrays else None
@@ -430,6 +451,7 @@ def _layout_gap_entries(
                         confidence=_confidence_byte(confidence),
                         source="layout_gap_common_prefix",
                         reason="common-size prefix array split inside binary-recovered heap layout gap",
+                        allocation_site=allocation_site,
                     )
                 )
     return entries, skipped
@@ -493,12 +515,18 @@ def write_preload_metadata(
     summary.parent.mkdir(parents=True, exist_ok=True)
 
     with metadata.open("w", encoding="utf-8") as handle:
-        handle.write("# object_size field_offset field_size kind confidence\n")
+        handle.write("# [allocation_site_hex] object_size field_offset field_size kind confidence\n")
         for entry in entries:
-            handle.write(
-                f"{entry.object_size} {entry.field_offset} {entry.field_size} "
-                f"{entry.kind} {entry.confidence}\n"
-            )
+            if entry.allocation_site is None:
+                handle.write(
+                    f"{entry.object_size} {entry.field_offset} {entry.field_size} "
+                    f"{entry.kind} {entry.confidence}\n"
+                )
+            else:
+                handle.write(
+                    f"0x{entry.allocation_site:x} {entry.object_size} {entry.field_offset} "
+                    f"{entry.field_size} {entry.kind} {entry.confidence}\n"
+                )
 
     result = PreloadMetadataResult(
         metadata_path=str(metadata),
@@ -528,7 +556,7 @@ def write_preload_metadata(
             "indexed_subfield_coalescing": coalesce_indexed_subfields,
             "coalesced_indexed_subfield_inference": any(entry.source == "coalesced_indexed_subfields" for entry in entries),
         },
-        "metadata_format": "object_size field_offset field_size kind confidence",
+        "metadata_format": "[allocation_site_hex] object_size field_offset field_size kind confidence",
     })
     return result
 

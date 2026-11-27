@@ -6,7 +6,7 @@ TOOLS_DIR="${BOASAN_TOOLS_DIR:-$ROOT_DIR/.tools}"
 SRC_DIR="${E9PATCH_SRC_DIR:-$TOOLS_DIR/e9patch}"
 BIN_DIR="$TOOLS_DIR/bin"
 REPO_URL="${E9PATCH_REPO_URL:-https://github.com/GJDuck/e9patch.git}"
-REF="${E9PATCH_REF:-v1.0.0}"
+REF="${E9PATCH_REF:-master}"
 
 usage() {
   cat >&2 <<'USAGE'
@@ -20,7 +20,7 @@ Environment:
   BOASAN_TOOLS_DIR   install root, default .tools
   E9PATCH_SRC_DIR    source checkout directory, default .tools/e9patch
   E9PATCH_REPO_URL   repository URL, default https://github.com/GJDuck/e9patch.git
-  E9PATCH_REF        git ref, default v1.0.0
+  E9PATCH_REF        git ref, default master
 USAGE
 }
 

@@ -23,6 +23,14 @@ ARRAY_FIELD_DECL_RE = re.compile(
 )
 FIELD_ARRAY_ACCESS_RE = re.compile(r"(?:->|\.)\s*\w+\s*\[")
 BAD_FUNCTION_RE = re.compile(r"\b(?:bad|CWE\d+_[A-Za-z0-9_]+_bad)\s*\(")
+STRUCT_ALLOCATION_RE = re.compile(
+    r"\bmalloc\s*\(\s*(\d+)\s*\*\s*sizeof\s*\(\s*([A-Za-z_]\w*)\s*\)\s*\)"
+)
+STRUCT_NEW_ARRAY_RE = re.compile(r"\bnew\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]")
+STRUCT_COPY_RE = re.compile(
+    r"\bmem(?:cpy|move)\s*\(\s*data\s*,\s*source\s*,\s*(\d+)\s*\*\s*sizeof\s*\(\s*([A-Za-z_]\w*)\s*\)\s*\)"
+)
+STRUCT_LOOP_RE = re.compile(r"\bfor\s*\([^;]*;\s*i\s*<\s*(\d+)\s*;[^)]*\)")
 
 
 @dataclass
@@ -116,6 +124,19 @@ def _object_kind(cwe: str, text: str, key: str) -> str:
     return "unknown"
 
 
+def _obvious_allocation_boundary_overflow(text: str) -> bool:
+    allocations = [(int(count), type_name) for count, type_name in STRUCT_ALLOCATION_RE.findall(text)]
+    allocations.extend((int(count), type_name) for type_name, count in STRUCT_NEW_ARRAY_RE.findall(text))
+    copies = [(int(count), type_name) for count, type_name in STRUCT_COPY_RE.findall(text)]
+    loop_bound = max((int(count) for count in STRUCT_LOOP_RE.findall(text)), default=0)
+    indexed_copy = bool(re.search(r"\bdata\s*\[\s*i\s*\]\s*=\s*source\s*\[\s*i\s*\]", text))
+    return any(
+        any(copied > allocated and copied_type == type_name for copied, copied_type in copies)
+        or (indexed_copy and loop_bound > allocated)
+        for allocated, type_name in allocations
+    )
+
+
 def _score_case(key: str, files: list[Path]) -> tuple[float, list[str], list[str], list[str]]:
     text = "\n".join(_read_text(path) for path in files)
     lower_key = key.lower()
@@ -133,8 +154,8 @@ def _score_case(key: str, files: list[Path]) -> tuple[float, list[str], list[str
         add(0.20, "cwe805", "Juliet functional variant uses CWE805 incorrect buffer length")
     if "struct" in lower_key or "class" in lower_key:
         add(0.35, "struct_variant", "file name marks a struct/class buffer variant")
-    if "cwe805" in lower_key and ("struct" in lower_key or "class" in lower_key):
-        add(0.25, "high_confidence_seed", "CWE805 struct/class variant is a strong intra-object seed")
+    if "cwe805" in lower_key and ("struct" in lower_key or "class" in lower_key) and ARRAY_FIELD_DECL_RE.search(text):
+        add(0.25, "high_confidence_seed", "CWE805 struct/class variant also declares an array field")
     if ARRAY_FIELD_DECL_RE.search(text):
         add(0.25, "array_field_decl", "source declares an array field inside a struct/class")
     if FIELD_ARRAY_ACCESS_RE.search(text):
@@ -188,6 +209,9 @@ def curate_juliet_intra_object_cases(
     cases: list[JulietIntraObjectCase] = []
     for key_with_parent, (primary, files) in grouped.items():
         key = key_with_parent.rsplit("/", 1)[-1]
+        source = "\n".join(_read_text(path) for path in files)
+        if _obvious_allocation_boundary_overflow(source):
+            continue
         score, tags, reasons, sink_apis = _score_case(key, files)
         if score < min_confidence:
             continue
@@ -198,7 +222,7 @@ def curate_juliet_intra_object_cases(
             weakness=weakness,
             functional_variant=_functional_variant(key),
             flow_variant=_flow_variant(key),
-            object_kind=_object_kind(cwe, "\n".join(_read_text(path) for path in files), key),
+            object_kind=_object_kind(cwe, source, key),
             language=_language(files),
             primary_file=primary.relative_to(root).as_posix(),
             source_files=[path.relative_to(root).as_posix() for path in files],
@@ -250,9 +274,10 @@ def _summary(cases: list[JulietIntraObjectCase], root: Path) -> dict[str, object
         "by_object_kind": dict(sorted(by_kind.items())),
         "by_sink_api": dict(sorted(by_api.items())),
         "selection_notes": [
-            "High-confidence seeds are Juliet CWE805 struct/class functional variants.",
+            "A struct/class variant name alone is not evidence of an intra-object overflow.",
+            "Obvious array-of-struct allocation-boundary overflows are excluded.",
             "Medium-confidence candidates require source evidence for struct/class array fields.",
-            "The manifest is a curation layer; BOASan still analyzes compiled x86-64 ELF binaries.",
+            "The manifest contains candidates, not verified field-boundary ground truth; BOASan still analyzes compiled x86-64 ELF binaries.",
         ],
     }
 

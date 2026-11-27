@@ -1,6 +1,6 @@
 import json
 
-from boasan.disasm import recover_functions, write_disasm_json
+from boasan.disasm import Disassembler, recover_functions, write_disasm_json
 from boasan.ir import BinaryInfo, Instruction, Operand, SectionInfo, SymbolInfo
 
 
@@ -53,6 +53,18 @@ def test_instruction_phase2_memory_summary_fields():
     assert instruction.mem_disp == 8
     assert instruction.access_size == 4
     assert instruction.memory_operands[0].text == "[rdi+rax*4+0x8]"
+
+
+def test_vector_move_store_and_load_have_distinct_memory_direction():
+    section = SectionInfo(
+        name=".text", address=0x1000, offset=0, size=8, flags=0x6,
+        section_type="SHT_PROGBITS", data=bytes.fromhex("0f1140180f104018"),
+    )
+    store, load = Disassembler().disassemble_section(section)
+    assert store.mnemonic == "movups" and store.writes_memory and not store.reads_memory
+    assert store.operands[0].access == "write"
+    assert load.mnemonic == "movups" and load.reads_memory and not load.writes_memory
+    assert load.operands[1].access == "read"
 
 
 def test_recover_functions_from_entry_call_target_prologue_and_ret(tmp_path):

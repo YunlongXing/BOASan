@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from .analysis_options import AnalysisOptions, normalize_budget, select_analysis_functions
+from .analysis_cost import run_analysis_cost_batch
 from .access_analysis import (
     analyze_accesses,
     accesses_to_dict,
@@ -42,6 +43,12 @@ from .metadata import AnalysisResult, result_to_dict, write_json
 from .ablation_eval import build_ablation_summary, write_ablation_outputs
 from .exact_replay import summarize_exact_replay, write_exact_replay_outputs, write_exact_replay_template
 from .exact_replay_candidates import write_exact_replay_expansion_plan
+from .evaluation_expansion import (
+    build_evaluation_expansion_summary,
+    write_evaluation_expansion_outputs,
+    write_hard_negative_suite,
+)
+from .field_ground_truth import run_field_ground_truth_eval
 from .optimization_matrix import build_matrix_configs, run_optimization_matrix
 from .paper_eval import build_paper_eval_summary, write_paper_eval_outputs
 from .object_recovery import objects_to_dict, recover_object_candidates, recover_objects, write_objects_json
@@ -536,6 +543,25 @@ def _cmd_run_true_intraobject(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_field_ground_truth(args: argparse.Namespace) -> int:
+    summary = run_field_ground_truth_eval(
+        args.suite,
+        args.out,
+        cc=args.cc,
+        opts=args.opt,
+        pie=args.pie,
+        stripped=args.stripped,
+        compile_timeout=args.compile_timeout,
+        analyze_timeout=args.analyze_timeout,
+        limit=args.limit,
+    )
+    print(
+        f"wrote field ground-truth evaluation to {args.out}: "
+        f"cases={summary['case_count']} configs={len(summary['configs'])}"
+    )
+    return 0
+
+
 def _cmd_trap_patch(args: argparse.Namespace) -> int:
     result = apply_trap_patch(args.binary, args.analysis_dir, args.out, args.metadata)
     print(
@@ -936,6 +962,65 @@ def _cmd_exact_replay_candidates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_hard_negative_suite(args: argparse.Namespace) -> int:
+    manifest = write_hard_negative_suite(args.out)
+    print(
+        f"wrote hard-negative corner-case suite to {args.out}: "
+        f"cases={manifest.get('case_count', 0)}"
+    )
+    return 0
+
+
+def _cmd_evaluation_expansion(args: argparse.Namespace) -> int:
+    if args.write_hard_negative:
+        write_hard_negative_suite(args.hard_negative_out)
+    summary = build_evaluation_expansion_summary(
+        project_root=PROJECT_ROOT,
+        hard_negative_dir=args.hard_negative_out,
+        hard_negative_results_dir=args.hard_negative_results,
+        public_binary_scale_dir=args.public_binary_scale,
+        artifact_smoke_dir=args.artifact_smoke,
+    )
+    write_evaluation_expansion_outputs(summary, args.out)
+    coverage = summary.get("real_world_static_coverage", {})
+    hard = summary.get("hard_negative_suite", {})
+    print(
+        f"wrote evaluation expansion pack to {args.out}: "
+        f"real_world_analyzed={coverage.get('analyzed_binaries', 0)} "
+        f"hard_negatives={hard.get('case_count', 0)} "
+        f"taxonomy={len(summary.get('skipped_taxonomy', []))}"
+    )
+    return 0
+
+
+def _cmd_analysis_cost(args: argparse.Namespace) -> int:
+    _items, _results, summary = run_analysis_cost_batch(
+        args.root,
+        args.out,
+        limit=args.limit,
+        timeout=args.timeout,
+        compact=not args.no_compact,
+        require_x86_64=not args.include_non_x86_64,
+        max_disasm_instructions=normalize_budget(args.max_disasm_instructions),
+        max_text_bytes=normalize_budget(args.max_text_bytes),
+        max_cfg_nodes=normalize_budget(args.max_cfg_nodes),
+        max_function_instructions=normalize_budget(args.max_function_instructions),
+        max_analyzed_instructions=normalize_budget(args.max_analyzed_instructions),
+        max_access_objects=normalize_budget(args.max_access_objects),
+        no_analysis_budget=args.no_analysis_budget,
+    )
+    elapsed = summary.get("elapsed_sec", {})
+    rss = summary.get("max_rss_kb", {})
+    print(
+        f"wrote analysis cost batch to {args.out}: "
+        f"analyzed={summary.get('analyzed_count', 0)} "
+        f"failed={summary.get('failed_count', 0)} "
+        f"median_sec={elapsed.get('median')} "
+        f"median_rss_kb={rss.get('median')}"
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="boasan", description="Binary Object-Aware ASan MVP")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -1034,6 +1119,21 @@ def build_parser() -> argparse.ArgumentParser:
     true_experiment.add_argument("--run-timeout", type=int, default=20)
     true_experiment.add_argument("--clean-build", action="store_true", help="remove experiment build directory after running")
     true_experiment.set_defaults(func=_cmd_run_true_intraobject)
+
+    field_truth = subparsers.add_parser(
+        "field-ground-truth",
+        help="compare binary-recovered objects/fields against a source-layout manifest",
+    )
+    field_truth.add_argument("--suite", required=True, help="suite directory containing manifest.json")
+    field_truth.add_argument("--out", required=True, help="ground-truth evaluation output directory")
+    field_truth.add_argument("--cc", default="cc", help="C compiler")
+    field_truth.add_argument("--opt", action="append", default=None, help="optimization level, e.g. O0/O1/O2/O3")
+    field_truth.add_argument("--pie", action="store_true", help="compile PIE binaries")
+    field_truth.add_argument("--stripped", action="store_true", help="strip binaries before analysis")
+    field_truth.add_argument("--limit", type=int, default=None, help="limit manifest cases")
+    field_truth.add_argument("--compile-timeout", type=int, default=60)
+    field_truth.add_argument("--analyze-timeout", type=int, default=120)
+    field_truth.set_defaults(func=_cmd_field_ground_truth)
 
     trap_patch = subparsers.add_parser(
         "trap-patch",
@@ -1333,6 +1433,61 @@ def build_parser() -> argparse.ArgumentParser:
         help="current exact replay manifest",
     )
     exact_candidates.set_defaults(func=_cmd_exact_replay_candidates)
+
+    hard_negative = subparsers.add_parser(
+        "hard-negative-suite",
+        help="write benign hard-negative corner cases for FP stress testing",
+    )
+    hard_negative.add_argument("--out", required=True, help="hard-negative suite output directory")
+    hard_negative.set_defaults(func=_cmd_hard_negative_suite)
+
+    eval_expansion = subparsers.add_parser(
+        "evaluation-expansion",
+        help="aggregate expanded evaluation artifacts into paper-facing JSON/Markdown",
+    )
+    eval_expansion.add_argument("--out", required=True, help="output directory")
+    eval_expansion.add_argument(
+        "--hard-negative-out",
+        default=str(PROJECT_ROOT / "datasets" / "hard_negative"),
+        help="hard-negative suite directory",
+    )
+    eval_expansion.add_argument(
+        "--hard-negative-results",
+        help="optional hard-negative runtime output directory",
+    )
+    eval_expansion.add_argument(
+        "--public-binary-scale",
+        help="optional analysis-cost output directory from scripts/run_public_binary_scale.sh",
+    )
+    eval_expansion.add_argument(
+        "--artifact-smoke",
+        help="optional artifact-smoke output directory from scripts/run_artifact_smoke.sh",
+    )
+    eval_expansion.add_argument(
+        "--write-hard-negative",
+        action="store_true",
+        help="generate/update the hard-negative suite before aggregating",
+    )
+    eval_expansion.set_defaults(func=_cmd_evaluation_expansion)
+
+    analysis_cost = subparsers.add_parser(
+        "analysis-cost",
+        help="measure BOASan static-analysis time and memory on a binary corpus",
+    )
+    analysis_cost.add_argument("--root", required=True, help="corpus root to scan")
+    analysis_cost.add_argument("--out", required=True, help="cost output directory")
+    analysis_cost.add_argument("--limit", type=int, default=50, help="limit binaries")
+    analysis_cost.add_argument("--timeout", type=int, default=180, help="per-binary analysis timeout")
+    analysis_cost.add_argument("--no-compact", action="store_true", help="write full per-binary analysis outputs")
+    analysis_cost.add_argument("--include-non-x86-64", action="store_true", help="inventory non-x86-64 ELF too")
+    _add_analysis_budget_args(
+        analysis_cost,
+        max_disasm_instructions=50000,
+        max_text_bytes=2_000_000,
+        max_cfg_nodes=1,
+        max_access_objects=256,
+    )
+    analysis_cost.set_defaults(func=_cmd_analysis_cost)
 
     disasm = subparsers.add_parser("disasm", help="disassemble .text and write Phase 2 IR JSON")
     disasm.add_argument("binary", help="path to the ELF binary")

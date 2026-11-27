@@ -90,6 +90,7 @@ class E9CallCheckPoint:
     asm: str
     object_base_expr: str
     object_base_adjust_expr: str | None = None
+    object_base_stack_disp: int | None = None
 
 
 @dataclass
@@ -106,6 +107,8 @@ class E9BulkCheckPoint:
     size_expr: str
     source_expr: str
     reason: str
+    object_base_expr: str | None = None
+    object_base_adjust: int = 0
 
 
 SUB_FUNCTION_RE = re.compile(r"^sub_([0-9a-fA-F]+)$")
@@ -246,7 +249,7 @@ def _load_json(path: Path) -> dict[str, Any]:
 def _heaparg_register(object_id: str) -> str | None:
     parts = object_id.split(":")
     if len(parts) >= 4 and parts[0] == "heaparg":
-        return parts[-2]
+        return parts[2]
     return None
 
 
@@ -479,7 +482,8 @@ def _heaparg_array_layouts(
     for obj in objects:
         object_id = str(obj.get("id") or "")
         function = str(obj.get("function") or "")
-        if not object_id.startswith("heaparg:") or str(obj.get("kind")) != "heap" or not function:
+        if (not object_id.startswith("heaparg:") or str(obj.get("kind")) != "heap"
+                or not function or int(obj.get("source_offset") or 0) > 0):
             continue
         object_size = int(obj.get("size") or 0)
         if object_size <= 0:
@@ -547,7 +551,8 @@ def _heaparg_bulk_candidate_layouts(
     for obj in objects:
         object_id = str(obj.get("id") or "")
         function = str(obj.get("function") or "")
-        if not object_id.startswith("heaparg:") or str(obj.get("kind")) != "heap" or not function:
+        if (not object_id.startswith("heaparg:") or str(obj.get("kind")) != "heap"
+                or not function or int(obj.get("source_offset") or 0) > 0):
             continue
         object_size = int(obj.get("size") or 0)
         if object_size <= 0 or object_id in layouts_by_object:
@@ -691,6 +696,15 @@ def _direct_call_target(instruction: dict[str, Any]) -> int | None:
             return int(op_str, 16)
         except ValueError:
             return None
+    return None
+
+
+def _direct_tail_jump_target(instruction: dict[str, Any]) -> int | None:
+    if str(instruction.get("mnemonic") or "") != "jmp":
+        return None
+    for operand in instruction.get("operands", []):
+        if str(operand.get("kind") or "") == "imm" and operand.get("imm") is not None:
+            return int(operand["imm"])
     return None
 
 
@@ -1280,7 +1294,7 @@ def _heaparg_plt_bulk_fallback_points(
         address = int(instruction.get("address") or 0)
         if address <= 0 or address in seen_addresses:
             continue
-        target = _direct_call_target(instruction)
+        target = _direct_call_target(instruction) or _direct_tail_jump_target(instruction)
         if target is None:
             continue
         routine = plt_targets.get(target)
@@ -1359,6 +1373,8 @@ def _heaparg_plt_bulk_fallback_points(
                     f"{routine} PLT bulk write to heap argument field "
                     f"+0x{field_offset:x} via rdi in {layout['function']}"
                 ),
+                object_base_expr="rdi",
+                object_base_adjust=field_offset,
             )
         )
         seen_addresses.add(address)
@@ -1402,7 +1418,12 @@ def collect_e9_call_check_points(binary: str | Path, analysis_dir: str | Path) -
             continue
         object_id = str(access.get("object_id") or "")
         field_offset = int(access.get("static_offset") or access.get("normalized_offset") or 0)
-        field = fields_by_object_offset.get((object_id, field_offset))
+        field = next((candidate for candidate in fields_by_object.get(object_id, [])
+                      if f"{object_id}:field_{int(candidate.get('offset') or 0):x}" == access.get("field_id")), None)
+        if field is None:
+            field = fields_by_object_offset.get((object_id, field_offset))
+        if field is not None:
+            field_offset = int(field.get("offset") or 0)
         obj = objects_by_id.get(object_id)
         if field is None or obj is None:
             skipped.append({"address": address, "reason": "missing object/field layout for E9 call helper"})
@@ -1410,13 +1431,19 @@ def collect_e9_call_check_points(binary: str | Path, analysis_dir: str | Path) -
         if str(obj.get("kind")) != "heap":
             skipped.append({"address": address, "reason": "E9 call helper currently supports heap object bases only"})
             continue
-        if not _has_reliable_object_base(obj, trap):
+        has_provenance = "live_base_reg" in access
+        live_base = access.get("live_base_reg")
+        stack_disp = access.get("live_base_stack_disp")
+        if (has_provenance and not live_base and stack_disp is None) or (not has_provenance and not _has_reliable_object_base(obj, trap)):
             skipped.append({"address": address, "reason": "computed-address access lacks a reliable object base expression"})
             continue
         object_size = int(obj.get("size") or 0)
         field_size = _effective_array_field_size(field, fields_by_object.get(object_id, []))
         if object_size <= 0 or field_size <= 0:
             skipped.append({"address": address, "reason": "missing concrete object or field size"})
+            continue
+        if has_provenance and field_offset + field_size >= object_size:
+            skipped.append({"address": address, "reason": "allocation-tail region has no intra-object successor"})
             continue
         points.append(
             E9CallCheckPoint(
@@ -1426,7 +1453,9 @@ def collect_e9_call_check_points(binary: str | Path, analysis_dir: str | Path) -
                 field_size=field_size,
                 helper=_safe_name("boasan_e9_check", address, len(points)),
                 asm=str(access.get("instruction") or ""),
-                object_base_expr=_object_base_expr(obj, trap.base_reg),
+                object_base_expr=str(live_base) if live_base else "rbp" if stack_disp is not None else _object_base_expr(obj, trap.base_reg),
+                object_base_adjust_expr=str(access["live_base_offset"]) if live_base and access.get("live_base_offset") else None,
+                object_base_stack_disp=stack_disp,
             )
         )
     seen_addresses = {point.trap_point.address for point in points}
@@ -1490,7 +1519,7 @@ def collect_e9_bulk_check_points(analysis_dir: str | Path) -> tuple[list[E9BulkC
         routine = _routine_from_access(access)
         if routine is None:
             continue
-        if not bool(access.get("is_write")):
+        if not bool(access.get("is_write")) and not access.get("live_base_reg"):
             function = str(access.get("symbol") or "")
             layout = _layout_for_function_address(function, address, function_ranges, heaparg_by_name, heaparg_by_start)
             size_expr = _bulk_size_expr(routine, access)
@@ -1527,6 +1556,10 @@ def collect_e9_bulk_check_points(analysis_dir: str | Path) -> tuple[list[E9BulkC
             continue
         object_size = int(obj.get("size") or 0)
         field_size = int(field.get("size") or 0)
+        field_offset = int(field.get("offset") or 0)
+        if float(field.get("confidence", 1.0)) < 0.8:
+            skipped.append({"address": address, "reason": "ambiguous bulk field boundary"})
+            continue
         if object_id.startswith("heaparg:"):
             field_size = _repair_prefix_field_size_from_init(
                 field_offset=field_offset,
@@ -1545,6 +1578,12 @@ def collect_e9_bulk_check_points(analysis_dir: str | Path) -> tuple[list[E9BulkC
         if pointer_expr is None or size_expr is None:
             skipped.append({"address": address, "reason": f"unsupported bulk argument form for {routine}"})
             continue
+        if "live_base_reg" in access and not access.get("live_base_reg"):
+            skipped.append({"address": address, "reason": "no live object base for bulk check"})
+            continue
+        if "live_base_reg" in access and field_offset + field_size >= object_size:
+            skipped.append({"address": address, "reason": "allocation-tail region has no intra-object successor"})
+            continue
         points.append(
             E9BulkCheckPoint(
                 instr_addr=address,
@@ -1559,6 +1598,8 @@ def collect_e9_bulk_check_points(analysis_dir: str | Path) -> tuple[list[E9BulkC
                 size_expr=size_expr,
                 source_expr=_bulk_source_expr(routine, access),
                 reason=str(access.get("reason") or f"{routine} bulk field access"),
+                object_base_expr=access.get("live_base_reg"),
+                object_base_adjust=int(access.get("live_base_offset") or 0),
             )
         )
         seen_addresses.add(address)
@@ -1571,6 +1612,11 @@ def collect_e9_bulk_check_points(analysis_dir: str | Path) -> tuple[list[E9BulkC
             seen_addresses,
         )
     )
+    if any("live_base_reg" in access for access in accesses):
+        for point in points:
+            if not point.object_base_expr:
+                skipped.append({"address": point.instr_addr, "reason": "bulk fallback lacks a live object base; access-address caching is not used"})
+        points = [point for point in points if point.object_base_expr]
     return points, skipped
 
 
@@ -1578,7 +1624,16 @@ def build_e9_call_check_rules(points: list[E9CallCheckPoint], *, module_name: st
     rules: list[E9PatchRule] = []
     for point in points:
         trap = point.trap_point
-        if point.object_base_adjust_expr:
+        if point.object_base_stack_disp is not None:
+            patch = f"{point.helper}((static)addr, rbp, &mem[0], mem[0].size, asm)@{module_name}"
+            args = [
+                f"object_size={point.object_size}",
+                f"field_offset={point.field_offset}",
+                f"field_size={point.field_size}",
+                f"access_size={trap.access_size}",
+                f"base_stack_disp={point.object_base_stack_disp}",
+            ]
+        elif point.object_base_adjust_expr:
             patch = (
                 f"{point.helper}((static)addr, {point.object_base_expr}, "
                 f"{point.object_base_adjust_expr}, &mem[0], mem[0].size, asm)@{module_name}"
@@ -1619,11 +1674,12 @@ def build_e9_call_check_rules(points: list[E9CallCheckPoint], *, module_name: st
 def build_e9_bulk_check_rules(points: list[E9BulkCheckPoint], *, module_name: str = "boasan_e9_checks") -> list[E9PatchRule]:
     rules: list[E9PatchRule] = []
     for point in points:
+        base_args = f", {point.object_base_expr}, {point.object_base_adjust}" if point.object_base_expr else ""
         rules.append(
             E9PatchRule(
                 instr_addr=point.instr_addr,
                 match=f"addr == 0x{point.instr_addr:x}",
-                patch=f"{point.helper}((static)addr, {point.pointer_expr}, {point.size_expr}, asm)@{module_name}",
+                patch=f"{point.helper}((static)addr{base_args}, {point.pointer_expr}, {point.size_expr}, asm)@{module_name}",
                 helper=point.helper,
                 kind="e9_call_bulk_check",
                 before_or_after="before",
@@ -1695,7 +1751,25 @@ def render_e9_call_helper_c(
         "",
     ]
     for point in points:
-        if point.object_base_adjust_expr:
+        if point.object_base_stack_disp is not None:
+            lines.extend(
+                [
+                    f"void {point.helper}(const void *loc, const void *frame, const void *addr, size_t access_size, const char *asm_text)",
+                    "{",
+                    f"    const size_t object_size = {point.object_size}ull;",
+                    f"    const size_t field_offset = {point.field_offset}ull;",
+                    f"    const size_t field_size = {point.field_size}ull;",
+                    f"    uintptr_t object_base = *(const uintptr_t *)((uintptr_t)frame + (intptr_t){point.object_base_stack_disp});",
+                    "    uintptr_t access_addr = (uintptr_t)addr;",
+                    "    uintptr_t field_base = object_base + field_offset;",
+                    "    if (!boasan_range_inside(access_addr, access_size, object_base, object_size) ||",
+                    "        !boasan_range_inside(access_addr, access_size, field_base, field_size))",
+                    "        boasan_e9_report(loc, (const void *)object_base, object_size, field_offset, field_size, addr, access_size, asm_text);",
+                    "}",
+                    "",
+                ]
+            )
+        elif point.object_base_adjust_expr:
             lines.extend(
                 [
                     f"void {point.helper}(const void *loc, const void *base, uintptr_t base_adjust, const void *addr, size_t access_size, const char *asm_text)",
@@ -1732,6 +1806,24 @@ def render_e9_call_helper_c(
                 ]
             )
     for point in bulk_points:
+        if point.object_base_expr:
+            lines.extend([
+                f"void {point.helper}(const void *loc, const void *base, uintptr_t adjust, const void *addr, size_t size_or_src, const char *asm_text)",
+                "{",
+                f"    const size_t object_size = {point.object_size}ull;",
+                f"    const size_t field_offset = {point.field_offset}ull;",
+                f"    const size_t field_size = {point.field_size}ull;",
+                "    uintptr_t object_base = (uintptr_t)base - adjust;",
+                "    uintptr_t field_base = object_base + field_offset;",
+                "    uintptr_t access_addr = (uintptr_t)addr;",
+                "    size_t access_size = boasan_e9_strlen((const char *)size_or_src) + 1;" if point.routine == "strcpy" else "    size_t access_size = size_or_src;",
+                "    if (access_addr == object_base && access_size == object_size) return;",
+                "    if (!boasan_range_inside(access_addr, access_size, object_base, object_size) ||",
+                "        !boasan_range_inside(access_addr, access_size, field_base, field_size))",
+                "        boasan_e9_report(loc, (const void *)object_base, object_size, field_offset, field_size, addr, access_size, asm_text);",
+                "}", "",
+            ])
+            continue
         state_object = f"{point.helper}_object_base"
         state_field = f"{point.helper}_field_base"
         lines.extend(
@@ -1752,6 +1844,7 @@ def render_e9_call_helper_c(
                 "    uintptr_t access_addr = (uintptr_t)addr;",
                 f"    uintptr_t object_base = {state_object};",
                 f"    uintptr_t field_base = {state_field};",
+                "    if (access_size == object_size && field_offset == 0) return;",
                 "    if (field_base == 0 || access_addr < object_base || access_addr >= object_base + object_size)",
                 "    {",
                 "        object_base = access_addr - field_offset;",

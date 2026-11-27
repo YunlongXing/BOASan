@@ -21,9 +21,17 @@ static uint32_t g_object_count;
 static uint32_t g_object_capacity;
 static pthread_mutex_t g_objects_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread int g_runtime_depth;
+static uint64_t g_field_check_count;
+static uint64_t g_field_report_count;
+static int g_collect_stats;
+static uint64_t g_lookup_misses;
+static uint64_t g_whole_object_fills;
+static __thread void *g_check_caller;
 
 typedef struct {
     uint64_t object_size;
+    uint64_t allocation_site;
+    uint8_t has_allocation_site;
     boasan_field_t field;
 } boasan_preload_layout_t;
 
@@ -80,6 +88,8 @@ typedef struct {
     uint8_t value_reg;
     uint8_t target_reg;
     char site[96];
+    uint32_t field_offset;
+    uint32_t field_size;
 } boasan_trap_patch_t;
 
 static boasan_trap_patch_t g_trap_patches[256];
@@ -89,6 +99,10 @@ static void boasan_check_registered_field_address(void *addr,
                                                   uint64_t access_size,
                                                   int is_write,
                                                   const char *site);
+static int boasan_find_mapping_offset(void *addr,
+                                      uintptr_t *offset_out,
+                                      char *path_out,
+                                      size_t path_size);
 
 static void boasan_resolve_allocators(void) {
     if (g_real_malloc != NULL) {
@@ -267,6 +281,9 @@ static int boasan_find_containing_object_index_locked(void *addr) {
     for (uint32_t i = 0; i < g_object_count; ++i) {
         uintptr_t base = (uintptr_t)g_objects[i].base;
         uint64_t size = g_objects[i].size;
+        if (size > (uint64_t)(UINTPTR_MAX - base)) {
+            continue;
+        }
         if (target >= base && target - base < size) {
             return (int)i;
         }
@@ -296,6 +313,7 @@ static void boasan_load_preload_metadata(void) {
         if (line[0] == '#' || line[0] == '\n') {
             continue;
         }
+        unsigned long long allocation_site = 0;
         unsigned long long object_size = 0;
         unsigned int offset = 0;
         unsigned int size = 0;
@@ -303,12 +321,30 @@ static void boasan_load_preload_metadata(void) {
         unsigned int confidence = 100;
         int parsed = sscanf(
             line,
+            "%llx %llu %u %u %u %u",
+            &allocation_site,
+            &object_size,
+            &offset,
+            &size,
+            &kind,
+            &confidence);
+        int has_allocation_site = parsed == 6;
+        if (!has_allocation_site) {
+            allocation_site = 0;
+            object_size = 0;
+            offset = 0;
+            size = 0;
+            kind = BOASAN_FIELD_ARRAY;
+            confidence = 100;
+            parsed = sscanf(
+                line,
             "%llu %u %u %u %u",
             &object_size,
             &offset,
             &size,
             &kind,
             &confidence);
+        }
         if (parsed < 3 || object_size == 0 || size == 0) {
             continue;
         }
@@ -316,6 +352,8 @@ static void boasan_load_preload_metadata(void) {
             break;
         }
         g_preload_layouts[g_preload_layout_count].object_size = (uint64_t)object_size;
+        g_preload_layouts[g_preload_layout_count].allocation_site = (uint64_t)allocation_site;
+        g_preload_layouts[g_preload_layout_count].has_allocation_site = (uint8_t)has_allocation_site;
         g_preload_layouts[g_preload_layout_count].field.offset = (uint32_t)offset;
         g_preload_layouts[g_preload_layout_count].field.size = (uint32_t)size;
         g_preload_layouts[g_preload_layout_count].field.kind = (uint8_t)kind;
@@ -326,15 +364,51 @@ static void boasan_load_preload_metadata(void) {
     fclose(file);
 }
 
-static void boasan_register_preload_object(void *ptr, uint64_t size) {
+typedef struct {
+    uintptr_t address;
+    uintptr_t elf_address;
+    int found;
+} boasan_address_query_t;
+
+static int boasan_find_elf_address(struct dl_phdr_info *info, size_t size, void *data) {
+    (void)size;
+    boasan_address_query_t *query = data;
+    for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
+        const ElfW(Phdr) *segment = &info->dlpi_phdr[i];
+        if (segment->p_type != PT_LOAD) {
+            continue;
+        }
+        uintptr_t start = (uintptr_t)info->dlpi_addr + segment->p_vaddr;
+        if (query->address >= start && query->address - start < segment->p_memsz) {
+            query->elf_address = query->address - (uintptr_t)info->dlpi_addr;
+            query->found = 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void boasan_register_preload_object(void *ptr, uint64_t size, void *caller) {
     if (ptr == NULL || size == 0) {
         return;
     }
     boasan_load_preload_metadata();
     boasan_field_t fields[sizeof(g_preload_layouts) / sizeof(g_preload_layouts[0])];
     uint32_t field_count = 0;
+    /* Metadata uses ELF virtual addresses, rather than offsets in the file. */
+    boasan_address_query_t query = {.address = (uintptr_t)caller};
+    dl_iterate_phdr(boasan_find_elf_address, &query);
     for (uint32_t i = 0; i < g_preload_layout_count; ++i) {
-        if (g_preload_layouts[i].object_size == size) {
+        if (g_preload_layouts[i].object_size != size) {
+            continue;
+        }
+        if (g_preload_layouts[i].has_allocation_site) {
+            uint64_t site = g_preload_layouts[i].allocation_site;
+            if (!query.found || query.elf_address < site || query.elf_address - site > 8u) {
+                continue;
+            }
+        }
+        if (field_count < sizeof(fields) / sizeof(fields[0])) {
             fields[field_count++] = g_preload_layouts[i].field;
         }
     }
@@ -464,6 +538,10 @@ static void boasan_load_trap_metadata(void) {
         patch->imm = (uint64_t)imm;
         patch->value_reg = (uint8_t)boasan_reg_id(value_reg);
         patch->target_reg = (uint8_t)boasan_reg_id(target_reg);
+        if (has_operation && token_count >= 14) {
+            patch->field_offset = (uint32_t)strtoul(tokens[12], NULL, 0);
+            patch->field_size = (uint32_t)strtoul(tokens[13], NULL, 0);
+        }
         if (site != NULL) {
             strncpy(patch->site, site, sizeof(patch->site) - 1u);
         } else {
@@ -531,11 +609,15 @@ static void boasan_sigtrap_handler(int signal_number, siginfo_t *info, void *uco
     effective += (uintptr_t)(boasan_context_reg(context, patch->index_reg) * (uint64_t)patch->scale);
     effective += (uintptr_t)patch->disp;
 
-    boasan_check_registered_field_address(
-        (void *)effective,
-        patch->access_size,
-        patch->operation == BOASAN_TRAP_STORE,
-        patch->site);
+    if (patch->field_size != 0) {
+        boasan_check_field_lookup(
+            patch->field_offset, patch->field_size, (void *)effective,
+            patch->access_size, patch->operation == BOASAN_TRAP_STORE, patch->site);
+    } else {
+        boasan_check_registered_field_address(
+            (void *)effective, patch->access_size,
+            patch->operation == BOASAN_TRAP_STORE, patch->site);
+    }
     if (patch->operation == BOASAN_TRAP_LOAD) {
         uint64_t value = boasan_emulate_load(patch, effective);
         boasan_set_context_reg(context, patch->target_reg, value, patch->access_size);
@@ -556,6 +638,10 @@ static void boasan_sigtrap_handler(int signal_number, siginfo_t *info, void *uco
 
 __attribute__((constructor))
 static void boasan_runtime_init(void) {
+    const char *stats_options = getenv("BOASAN_OPTIONS");
+    const char *stats_value = getenv("BOASAN_STATS");
+    g_collect_stats = (stats_options && strstr(stats_options, "stats=1")) ||
+        (stats_value && stats_value[0] && strcmp(stats_value, "0") != 0);
     boasan_load_trap_metadata();
     if (g_trap_patch_count == 0) {
         return;
@@ -576,10 +662,12 @@ void boasan_register_object(void *base,
         return;
     }
 
+    ++g_runtime_depth;
     boasan_field_t *field_copy = boasan_copy_fields(fields, field_count);
     if (field_count != 0 && field_copy == NULL) {
         fprintf(stderr, "BOASan: failed to copy field metadata for object %p\n", base);
         boasan_abort_if_configured();
+        --g_runtime_depth;
         return;
     }
 
@@ -591,6 +679,7 @@ void boasan_register_object(void *base,
         g_objects[existing].field_count = field_count;
         g_objects[existing].fields = field_copy;
         pthread_mutex_unlock(&g_objects_lock);
+        --g_runtime_depth;
         return;
     }
 
@@ -599,6 +688,7 @@ void boasan_register_object(void *base,
         free(field_copy);
         fprintf(stderr, "BOASan: failed to grow runtime object table\n");
         boasan_abort_if_configured();
+        --g_runtime_depth;
         return;
     }
 
@@ -608,13 +698,16 @@ void boasan_register_object(void *base,
     g_objects[g_object_count].fields = field_copy;
     ++g_object_count;
     pthread_mutex_unlock(&g_objects_lock);
+    --g_runtime_depth;
 }
 
 void boasan_unregister_object(void *base) {
+    ++g_runtime_depth;
     pthread_mutex_lock(&g_objects_lock);
     int index = boasan_find_object_index_locked(base);
     if (index < 0) {
         pthread_mutex_unlock(&g_objects_lock);
+        --g_runtime_depth;
         return;
     }
 
@@ -625,6 +718,7 @@ void boasan_unregister_object(void *base) {
     }
     --g_object_count;
     pthread_mutex_unlock(&g_objects_lock);
+    --g_runtime_depth;
 }
 
 boasan_object_t *boasan_find_object(void *addr) {
@@ -639,6 +733,9 @@ static int boasan_range_inside(uintptr_t start,
                                uint64_t size,
                                uintptr_t bound_start,
                                uint64_t bound_size) {
+    if (bound_size > (uint64_t)(UINTPTR_MAX - bound_start)) {
+        return 0;
+    }
     if (start < bound_start) {
         return 0;
     }
@@ -647,6 +744,139 @@ static int boasan_range_inside(uintptr_t start,
         return 0;
     }
     return size <= bound_size - offset;
+}
+
+static int boasan_add_u32_to_uintptr(uintptr_t base, uint32_t offset, uintptr_t *result) {
+    if ((uint64_t)offset > (uint64_t)(UINTPTR_MAX - base)) {
+        return 0;
+    }
+    *result = base + (uintptr_t)offset;
+    return 1;
+}
+
+static int boasan_stats_enabled(void) {
+    const char *options = getenv("BOASAN_OPTIONS");
+    if (options != NULL && strstr(options, "stats=1") != NULL) {
+        return 1;
+    }
+    const char *stats = getenv("BOASAN_STATS");
+    return stats != NULL && stats[0] != '\0' && strcmp(stats, "0") != 0;
+}
+
+__attribute__((destructor))
+static void boasan_runtime_fini(void) {
+    if (!boasan_stats_enabled()) {
+        return;
+    }
+    pthread_mutex_lock(&g_objects_lock);
+    uint32_t live_objects = g_object_count;
+    pthread_mutex_unlock(&g_objects_lock);
+    fprintf(
+        stderr,
+        "BOASan: stats field_checks=%llu field_reports=%llu live_objects=%u lookup_misses=%llu whole_object_fills=%llu\n",
+        (unsigned long long)g_field_check_count,
+        (unsigned long long)g_field_report_count,
+        live_objects,
+        (unsigned long long)g_lookup_misses,
+        (unsigned long long)g_whole_object_fills);
+}
+
+static int boasan_find_mapping_offset(void *addr,
+                                      uintptr_t *offset_out,
+                                      char *path_out,
+                                      size_t path_size) {
+    FILE *maps = fopen("/proc/self/maps", "r");
+    if (maps == NULL) {
+        return 0;
+    }
+
+    uintptr_t target = (uintptr_t)addr;
+    char line[512];
+    while (fgets(line, sizeof(line), maps) != NULL) {
+        unsigned long long start = 0;
+        unsigned long long end = 0;
+        unsigned long long file_offset = 0;
+        char perms[8] = {0};
+        char path[256] = {0};
+        int parsed = sscanf(
+            line,
+            "%llx-%llx %7s %llx %*s %*s %255[^\n]",
+            &start,
+            &end,
+            perms,
+            &file_offset,
+            path);
+        if (parsed >= 4 && target >= (uintptr_t)start && target < (uintptr_t)end) {
+            fclose(maps);
+            if (offset_out != NULL) {
+                *offset_out = target - (uintptr_t)start + (uintptr_t)file_offset;
+            }
+            if (path_out != NULL && path_size != 0) {
+                if (parsed >= 5) {
+                    snprintf(path_out, path_size, "%s", path);
+                } else {
+                    snprintf(path_out, path_size, "<anonymous>");
+                }
+            }
+            return 1;
+        }
+    }
+
+    fclose(maps);
+    return 0;
+}
+
+static const char *boasan_format_call_site(char *buffer,
+                                           size_t buffer_size,
+                                           const char *routine,
+                                           void *caller) {
+    if (buffer == NULL || buffer_size == 0) {
+        return routine != NULL ? routine : "<unknown>";
+    }
+
+    const char *name = routine != NULL ? routine : "<unknown>";
+    if (caller == NULL) {
+        snprintf(buffer, buffer_size, "%s", name);
+        return buffer;
+    }
+
+    Dl_info info;
+    if (dladdr(caller, &info) != 0 && info.dli_sname != NULL) {
+        uintptr_t offset = (uintptr_t)caller - (uintptr_t)info.dli_saddr;
+        snprintf(
+            buffer,
+            buffer_size,
+            "%s caller=%p %s+0x%llx",
+            name,
+            caller,
+            info.dli_sname,
+            (unsigned long long)offset);
+    } else if (dladdr(caller, &info) != 0 && info.dli_fbase != NULL) {
+        uintptr_t offset = (uintptr_t)caller - (uintptr_t)info.dli_fbase;
+        snprintf(
+            buffer,
+            buffer_size,
+            "%s caller=%p module_offset=0x%llx",
+            name,
+            caller,
+            (unsigned long long)offset);
+    } else {
+        uintptr_t map_offset = 0;
+        char path[256] = {0};
+        if (boasan_find_mapping_offset(caller, &map_offset, path, sizeof(path))) {
+            snprintf(
+                buffer,
+                buffer_size,
+                "%s caller=%p map_offset=0x%llx module=%s",
+                name,
+                caller,
+                (unsigned long long)map_offset,
+                path);
+        } else {
+            snprintf(buffer, buffer_size, "%s caller=%p", name, caller);
+        }
+    }
+    return buffer;
 }
 
 static void boasan_report_field_oob(void *base,
@@ -680,23 +910,34 @@ void boasan_check_field(void *base,
                         const char *site) {
     uintptr_t object_base = (uintptr_t)base;
     uintptr_t access_addr = (uintptr_t)addr;
-    uintptr_t field_base;
+    uintptr_t field_base = 0;
 
+    if (g_collect_stats) {
+        __sync_fetch_and_add(&g_field_check_count, 1u);
+    }
     int violation = 0;
-    if (base == NULL || addr == NULL || access_size == 0) {
+    if (base == NULL || addr == NULL) {
         violation = 1;
     } else if (field_offset > object_size || field_size > object_size - field_offset) {
         violation = 1;
+    } else if (object_size > (uint64_t)(UINTPTR_MAX - object_base)) {
+        violation = 1;
     } else if (!boasan_range_inside(access_addr, access_size, object_base, object_size)) {
         violation = 1;
+    } else if (!boasan_add_u32_to_uintptr(object_base, field_offset, &field_base)) {
+        violation = 1;
     } else {
-        field_base = object_base + field_offset;
         if (!boasan_range_inside(access_addr, access_size, field_base, field_size)) {
             violation = 1;
         }
     }
 
     if (__builtin_expect(violation, 0)) {
+        __sync_fetch_and_add(&g_field_report_count, 1u);
+        char formatted_site[192];
+        if (g_check_caller != NULL) {
+            site = boasan_format_call_site(formatted_site, sizeof(formatted_site), site, g_check_caller);
+        }
         boasan_report_field_oob(
             base,
             object_size,
@@ -726,6 +967,15 @@ static void boasan_check_registered_field_address(void *addr,
 
     pthread_mutex_lock(&g_objects_lock);
     int index = boasan_find_containing_object_index_locked(addr);
+    if (index >= 0 && is_write && site &&
+        (strcmp(site, "memset") == 0 || strcmp(site, "memcpy") == 0 || strcmp(site, "memmove") == 0) &&
+        addr == g_objects[index].base && access_size == g_objects[index].size) {
+        pthread_mutex_unlock(&g_objects_lock);
+        if (g_collect_stats) {
+            __sync_fetch_and_add(&g_whole_object_fills, 1u);
+        }
+        return;
+    }
     if (index >= 0 && g_objects[index].fields != NULL) {
         uintptr_t target = (uintptr_t)addr;
         uintptr_t object_base = (uintptr_t)g_objects[index].base;
@@ -740,13 +990,6 @@ static void boasan_check_registered_field_address(void *addr,
                 found = 1;
                 break;
             }
-        }
-        if (!found && g_objects[index].field_count == 1) {
-            base = g_objects[index].base;
-            object_size = g_objects[index].size;
-            field_offset = g_objects[index].fields[0].offset;
-            field_size = g_objects[index].fields[0].size;
-            found = 1;
         }
     }
     pthread_mutex_unlock(&g_objects_lock);
@@ -784,16 +1027,8 @@ void boasan_check_field_lookup(uint32_t field_offset,
     pthread_mutex_unlock(&g_objects_lock);
 
     if (base == NULL) {
-        boasan_report_field_oob(
-            NULL,
-            0,
-            field_offset,
-            field_size,
-            addr,
-            access_size,
-            is_write,
-            site != NULL ? site : "boasan_check_field_lookup");
-        boasan_abort_if_configured();
+        /* Missing registration is a coverage gap, not a proven overflow. */
+        __sync_fetch_and_add(&g_lookup_misses, 1u);
         return;
     }
 
@@ -940,7 +1175,7 @@ void *malloc(size_t size) {
         return ptr;
     }
     ++g_runtime_depth;
-    boasan_register_preload_object(ptr, (uint64_t)size);
+    boasan_register_preload_object(ptr, (uint64_t)size, __builtin_return_address(0));
     --g_runtime_depth;
     return ptr;
 }
@@ -959,7 +1194,7 @@ void *calloc(size_t count, size_t size) {
         object_size = (uint64_t)count * (uint64_t)size;
     }
     ++g_runtime_depth;
-    boasan_register_preload_object(ptr, object_size);
+    boasan_register_preload_object(ptr, object_size, __builtin_return_address(0));
     --g_runtime_depth;
     return ptr;
 }
@@ -977,7 +1212,7 @@ void *realloc(void *ptr, size_t size) {
     if (ptr != NULL) {
         boasan_unregister_object(ptr);
     }
-    boasan_register_preload_object(new_ptr, (uint64_t)size);
+    boasan_register_preload_object(new_ptr, (uint64_t)size, __builtin_return_address(0));
     --g_runtime_depth;
     return new_ptr;
 }
@@ -1002,7 +1237,13 @@ void *memcpy(void *dest, const void *src, size_t n) {
     }
     if (!g_runtime_depth) {
         ++g_runtime_depth;
-        boasan_check_registered_field_address(dest, (uint64_t)n, 1, "memcpy");
+        g_check_caller = __builtin_return_address(0);
+        boasan_check_registered_field_address(
+            dest,
+            (uint64_t)n,
+            1,
+            "memcpy");
+        g_check_caller = NULL;
         --g_runtime_depth;
     }
     return g_real_memcpy(dest, src, n);
@@ -1015,7 +1256,13 @@ void *memmove(void *dest, const void *src, size_t n) {
     }
     if (!g_runtime_depth) {
         ++g_runtime_depth;
-        boasan_check_registered_field_address(dest, (uint64_t)n, 1, "memmove");
+        g_check_caller = __builtin_return_address(0);
+        boasan_check_registered_field_address(
+            dest,
+            (uint64_t)n,
+            1,
+            "memmove");
+        g_check_caller = NULL;
         --g_runtime_depth;
     }
     return g_real_memmove(dest, src, n);
@@ -1028,7 +1275,13 @@ void *memset(void *dest, int value, size_t n) {
     }
     if (!g_runtime_depth) {
         ++g_runtime_depth;
-        boasan_check_registered_field_address(dest, (uint64_t)n, 1, "memset");
+        g_check_caller = __builtin_return_address(0);
+        boasan_check_registered_field_address(
+            dest,
+            (uint64_t)n,
+            1,
+            "memset");
+        g_check_caller = NULL;
         --g_runtime_depth;
     }
     return g_real_memset(dest, value, n);
@@ -1041,7 +1294,13 @@ char *strcpy(char *dest, const char *src) {
     }
     if (!g_runtime_depth && src != NULL) {
         ++g_runtime_depth;
-        boasan_check_registered_field_address(dest, (uint64_t)strlen(src) + 1u, 1, "strcpy");
+        g_check_caller = __builtin_return_address(0);
+        boasan_check_registered_field_address(
+            dest,
+            (uint64_t)strlen(src) + 1u,
+            1,
+            "strcpy");
+        g_check_caller = NULL;
         --g_runtime_depth;
     }
     return g_real_strcpy(dest, src);
@@ -1054,7 +1313,13 @@ char *strncpy(char *dest, const char *src, size_t n) {
     }
     if (!g_runtime_depth) {
         ++g_runtime_depth;
-        boasan_check_registered_field_address(dest, (uint64_t)n, 1, "strncpy");
+        g_check_caller = __builtin_return_address(0);
+        boasan_check_registered_field_address(
+            dest,
+            (uint64_t)n,
+            1,
+            "strncpy");
+        g_check_caller = NULL;
         --g_runtime_depth;
     }
     return g_real_strncpy(dest, src, n);

@@ -1,0 +1,335 @@
+{
+  "case_count": 41,
+  "cases": [
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "flexible array member",
+      "id": "flexible_array_member_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/flexible_array_member_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "whole-object initialization and padding",
+      "id": "tail_padding_object_init_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/tail_padding_object_init_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "packed struct",
+      "id": "packed_struct_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/packed_struct_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "nested struct field",
+      "id": "nested_struct_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/nested_struct_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "union overlay",
+      "id": "union_overlay_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/union_overlay_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "array-of-struct boundary-safe access",
+      "id": "array_of_struct_boundary_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/array_of_struct_boundary_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "fixed scalar neighbor access",
+      "id": "scalar_neighbor_fixed_write_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/scalar_neighbor_fixed_write_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "bulk copy exactly within field",
+      "id": "exact_memcpy_field_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/exact_memcpy_field_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "pointer field next to array field",
+      "id": "pointer_field_neighbor_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/pointer_field_neighbor_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "explicit alignment",
+      "id": "aligned_struct_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/aligned_struct_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "custom allocator wrapper",
+      "id": "custom_allocator_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/custom_allocator_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "string copy within field",
+      "id": "safe_strncpy_nul_padded",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/safe_strncpy_nul_padded.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "realloc-grown flexible array member",
+      "id": "realloc_grow_flexible_array_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/realloc_grow_flexible_array_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "GNU zero-length trailing array",
+      "id": "gnu_zero_length_array_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/gnu_zero_length_array_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "bitfield neighbor next to array",
+      "id": "bitfield_neighbor_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/bitfield_neighbor_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "anonymous union with array member",
+      "id": "anonymous_union_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/anonymous_union_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "whole-object copy",
+      "id": "whole_object_copy_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/whole_object_copy_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "compiler-generated struct assignment",
+      "id": "struct_assignment_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/struct_assignment_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "overlapping memmove inside one field",
+      "id": "memmove_overlap_within_field_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/memmove_overlap_within_field_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "bounded snprintf within field",
+      "id": "snprintf_bounded_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/snprintf_bounded_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "exact copy through wrapper",
+      "id": "wrapper_memcpy_exact_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/wrapper_memcpy_exact_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "bounded volatile index",
+      "id": "volatile_index_bounded_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/volatile_index_bounded_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "two adjacent arrays with in-field writes",
+      "id": "two_arrays_independent_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/two_arrays_independent_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "two-dimensional array field",
+      "id": "matrix_field_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/matrix_field_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "nested array-of-struct in-field write",
+      "id": "nested_array_of_struct_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/nested_array_of_struct_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "designated initializer copied to heap",
+      "id": "designated_init_heap_copy_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/designated_init_heap_copy_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "calloc zero initialization",
+      "id": "calloc_zero_init_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/calloc_zero_init_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "alloca object with safe field write",
+      "id": "alloca_stack_buffer_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/alloca_stack_buffer_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "VLA bounded copy",
+      "id": "vla_stack_copy_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/vla_stack_copy_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "pointer arithmetic inside field",
+      "id": "pointer_arithmetic_in_field_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/pointer_arithmetic_in_field_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "64-bit scalar neighbor",
+      "id": "uint64_scalar_neighbor_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/uint64_scalar_neighbor_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "short array field exact boundary write",
+      "id": "short_field_exact_write_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/short_field_exact_write_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "array field after scalar prefix",
+      "id": "suffix_array_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/suffix_array_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "exact copy to second adjacent array",
+      "id": "memcpy_second_array_exact_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/memcpy_second_array_exact_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "read-only bounded comparison",
+      "id": "memcmp_within_field_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/memcmp_within_field_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "nested union member access",
+      "id": "nested_union_member_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/nested_union_member_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "loop bounded by sizeof field",
+      "id": "bounded_loop_with_sizeof_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/bounded_loop_with_sizeof_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "loop bounded by runtime length below field size",
+      "id": "bounded_loop_with_runtime_len_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/bounded_loop_with_runtime_len_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "field address escapes to read-only helper",
+      "id": "field_address_escape_no_write_safe",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/field_address_escape_no_write_safe.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "partial memset inside field",
+      "id": "safe_memset_partial_field",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/safe_memset_partial_field.c"
+    },
+    {
+      "expected_boasan_report": false,
+      "expected_bug": false,
+      "feature": "offset copy within larger field",
+      "id": "safe_memcpy_offset_subfield",
+      "purpose": "hard negative for legal C idioms that resemble intra-object accesses",
+      "source": "src/safe_memcpy_offset_subfield.c"
+    }
+  ],
+  "description": "Benign corner cases used to stress BOASan's false-positive policy.",
+  "name": "boasan-hard-negative-corner-cases"
+}

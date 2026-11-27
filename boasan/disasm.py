@@ -133,6 +133,7 @@ class Disassembler:
                     section=section.name,
                     symbol=symbol,
                     memory_operands=memory_operands,
+                    registers_written=[insn.reg_name(reg) for reg in insn.regs_access()[1]],
                 )
             )
             if max_instructions is not None and max_instructions > 0 and len(instructions) >= max_instructions:
@@ -243,6 +244,9 @@ class Disassembler:
                         access=access,
                     )
                 )
+        if (len(operands) >= 2 and operands[0].is_memory
+                and insn.mnemonic.startswith(("mov", "vmov"))):
+            operands[0].access = "write"
         return operands
 
 

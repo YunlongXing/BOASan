@@ -1,6 +1,8 @@
 import json
 import subprocess
 
+import pytest
+
 from boasan.backends import e9patch_backend
 from boasan.backends.e9patch_backend import (
     build_e9_bulk_check_rules,
@@ -15,6 +17,59 @@ from boasan.backends.e9patch_backend import (
     write_e9_trap_patch_outputs,
 )
 from boasan.backends.trap_backend import TrapPatchPoint
+
+
+@pytest.mark.parametrize("transfer", ["call", "jmp"])
+def test_heaparg_plt_bulk_transfer_uses_live_field_pointer(tmp_path, monkeypatch, transfer):
+    analysis = tmp_path / "analysis"
+    analysis.mkdir()
+    (analysis / "disasm.json").write_text(json.dumps({
+        "binary": {"path": str(tmp_path / "native")},
+        "instructions": [
+            {"address": 0x2000, "mnemonic": "add", "op_str": "rdi, 0x10",
+             "operands": [{"kind": "reg", "reg": "rdi"}, {"kind": "imm", "imm": 16}]},
+            {"address": 0x2004, "mnemonic": transfer, "op_str": "0x1000",
+             "operands": [{"kind": "imm", "imm": 0x1000}]},
+        ],
+    }))
+    monkeypatch.setattr(e9patch_backend, "_plt_target_map", lambda _path: {0x1000: "memcpy"})
+    layout = {
+        "object_id": "heaparg:copy_text:rdi:0x1234",
+        "function": "copy_text",
+        "object_size": 56,
+        "fields": [{"offset": 48, "size": 4, "kind": "scalar"}],
+        "array_fields": [],
+        "init_field_size": None,
+    }
+    points = e9patch_backend._heaparg_plt_bulk_fallback_points(
+        analysis, {"copy_text": layout}, {},
+        [{"start": 0x2000, "end": 0x2009, "name": "copy_text"}], set(),
+    )
+
+    assert len(points) == 1
+    assert points[0].instr_addr == 0x2004
+    assert (points[0].field_offset, points[0].field_size) == (16, 32)
+    assert (points[0].object_base_expr, points[0].object_base_adjust) == ("rdi", 16)
+
+
+def test_call_helper_reads_cfg_proven_stack_base():
+    trap = TrapPatchPoint(
+        address=0x401234, file_offset=0x1234, instruction_size=3,
+        access_size=1, operation="store", base_reg="rax", index_reg="none",
+        scale=1, disp=0, imm=1, value_reg="none", target_reg="none",
+        site="trap_0x401234", instruction="mov byte ptr [rax], 1",
+        reason="indexed access into array field", field_offset=8, field_size=16,
+    )
+    point = e9patch_backend.E9CallCheckPoint(
+        trap_point=trap, object_size=64, field_offset=8, field_size=16,
+        helper="boasan_e9_check_test", asm=trap.instruction,
+        object_base_expr="rbp", object_base_stack_disp=-24,
+    )
+    rule = build_e9_call_check_rules([point])[0]
+    assert "boasan_e9_check_test((static)addr, rbp, &mem[0], mem[0].size, asm)" in rule.patch
+    assert "base_stack_disp=-24" in rule.args
+    helper = render_e9_call_helper_c([point], e9_stdlib="/tmp/e9stdlib.c")
+    assert "*(const uintptr_t *)((uintptr_t)frame + (intptr_t)-24)" in helper
 
 
 def _plan():
@@ -870,7 +925,7 @@ def test_bulk_call_helper_recovers_stripped_strcpy_plt_object_prefix(tmp_path, m
     assert points[0].routine == "strcpy"
     assert points[0].field_offset == 0
     assert points[0].field_size == 8
-    assert "boasan_e9_bulk_401040_0((static)addr, rdi, rsi, asm)" in rules[0].patch
+    assert "boasan_e9_bulk_401040_0((static)addr, rdi, 0, rdi, rsi, asm)" in rules[0].patch
 
 
 def test_bulk_call_helper_recovers_stripped_memcpy_scalar_field_offset(tmp_path, monkeypatch):

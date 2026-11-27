@@ -27,6 +27,8 @@ class TrapPatchPoint:
     site: str
     instruction: str
     reason: str
+    field_offset: int = 0
+    field_size: int = 0
 
 
 @dataclass
@@ -174,7 +176,8 @@ def _metadata_line(point: TrapPatchPoint) -> str:
     return (
         f"{point.address:x} {point.instruction_size} {point.access_size} "
         f"{point.operation} {point.base_reg} {point.index_reg} {point.scale} {point.disp} "
-        f"{point.imm:x} {point.value_reg} {point.target_reg} {point.site}\n"
+        f"{point.imm:x} {point.value_reg} {point.target_reg} {point.site} "
+        f"{point.field_offset} {point.field_size}\n"
     )
 
 
@@ -187,12 +190,21 @@ def collect_trap_patch_points(
     disasm = read_json(analysis / "disasm.json")
     accesses = read_json(analysis / "accesses.json").get("accesses", [])
     sizes = _instruction_sizes(disasm)
+    fields_path = analysis / "fields.json"
+    fields = read_json(fields_path).get("fields", []) if fields_path.exists() else []
+    fields_by_id = {
+        f"{item.get('object_id')}:field_{int(item.get('offset', 0)):x}": item
+        for item in fields
+    }
 
     points: list[TrapPatchPoint] = []
     skipped: list[dict[str, Any]] = []
     for access in accesses:
         point, skip = _candidate_from_access(binary_path, access, sizes)
         if point is not None:
+            candidate = fields_by_id.get(access.get("field_id"), {})
+            point.field_offset = int(candidate.get("offset") or 0)
+            point.field_size = int(candidate.get("size") or 0)
             points.append(point)
         if skip is not None:
             skipped.append(skip)
@@ -203,7 +215,7 @@ def write_trap_metadata(metadata_path: str | Path, points: list[TrapPatchPoint])
     metadata = Path(metadata_path)
     metadata.parent.mkdir(parents=True, exist_ok=True)
     with metadata.open("w", encoding="utf-8") as handle:
-        handle.write("# addr instr_size access_size op base_reg index_reg scale disp imm value_reg target_reg site\n")
+        handle.write("# addr instr_size access_size op base_reg index_reg scale disp imm value_reg target_reg site field_offset field_size\n")
         for point in points:
             handle.write(_metadata_line(point))
 

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .pointer_state import PointerRef, clear_heap_members, derived, entry_aliases, field_anchor, heap_member_key, instruction_states, known_heap_pointer, ref_matches, stack_key
 
 from collections import defaultdict
 from collections.abc import Iterable
@@ -37,6 +38,7 @@ WRITE_MNEMONIC_PREFIXES = (
 )
 
 BULK_ROUTINES = {"memcpy", "memmove", "memset", "strcpy", "strncpy", "memcpy_chk"}
+CONST_OBJECT_ID = "$const"
 
 REG_ALIASES = {
     "rax": {"rax", "eax", "ax", "al", "ah"},
@@ -201,11 +203,11 @@ def _alias_relative_offset(
     if not operand.is_memory or operand.mem_base is None:
         return None, False
     alias = aliases.get(_canonical_reg(operand.mem_base) or operand.mem_base)
-    if alias is None or alias[0] != obj.id:
+    if not ref_matches(alias, obj.id):
         return None, False
     offset = alias[1] + operand.mem_disp
     dynamic = alias[2] or operand.mem_index is not None
-    if offset < 0:
+    if offset < 0 and not dynamic:
         return None, dynamic
     if obj.size is not None and offset > obj.size:
         return None, dynamic
@@ -218,7 +220,7 @@ def _relative_offset_with_alias(
     operand: Operand,
     aliases: dict[str, tuple[str, int, bool]],
 ) -> tuple[int | None, bool]:
-    offset = _relative_offset(obj, instruction, operand)
+    offset = None if obj.kind == "heap" else _relative_offset(obj, instruction, operand)
     if offset is not None:
         return offset, operand.mem_index is not None
     return _alias_relative_offset(obj, operand, aliases)
@@ -231,7 +233,7 @@ def _set_alias(aliases: dict[str, tuple[str, int, bool]], reg: str | None, value
     if value is None:
         aliases.pop(canonical, None)
     else:
-        aliases[canonical] = value
+        aliases[canonical] = value if isinstance(value, PointerRef) else PointerRef(*value)
 
 
 def _object_base_alias(objects: list[ObjectCandidate], reg: str | None) -> tuple[str, int, bool] | None:
@@ -254,12 +256,38 @@ def _update_aliases(
     instruction: Instruction,
 ) -> None:
     if instruction.mnemonic == "call":
+        clear_heap_members(aliases)
         _kill_call_clobbered_aliases(aliases)
+        for obj in objects:
+            if obj.kind == "heap" and obj.allocation_site == instruction.address:
+                aliases["rax"] = PointerRef(obj.id, 0, False)
         return
 
     if not instruction.operands:
         return
     dest = instruction.operands[0]
+    member = heap_member_key(dest, aliases, objects)
+    if member is not None and instruction.mnemonic == "mov" and len(instruction.operands) >= 2:
+        src = instruction.operands[1]
+        value = aliases.get(_canonical_reg(src.reg) or "") if src.kind == "reg" and src.size == 8 else None
+        if known_heap_pointer(value, objects):
+            aliases[member] = value
+        else:
+            aliases.pop(member, None)
+        return
+    if member is not None and instruction.mnemonic not in {"cmp", "test"}:
+        aliases.pop(member, None)
+    elif dest.is_memory and stack_key(dest) is None and instruction.mnemonic not in {"cmp", "test"}:
+        clear_heap_members(aliases)
+    slot = stack_key(dest)
+    if slot is not None and instruction.mnemonic == "mov" and len(instruction.operands) >= 2:
+        src = instruction.operands[1]
+        value = aliases.get(_canonical_reg(src.reg) or "") if src.kind == "reg" and src.size == 8 else None
+        if value is None:
+            aliases.pop(slot, None)
+        else:
+            aliases[slot] = value
+        return
     if dest.kind != "reg":
         return
     dest_reg = _canonical_reg(dest.reg)
@@ -269,10 +297,27 @@ def _update_aliases(
     if instruction.mnemonic == "mov" and len(instruction.operands) >= 2:
         src = instruction.operands[1]
         if src.kind == "reg":
-            src_alias = aliases.get(_canonical_reg(src.reg) or "") or _object_base_alias(objects, src.reg)
+            constant = aliases.get(_canonical_reg(src.reg) or "")
+            if (constant is not None and constant[0] == CONST_OBJECT_ID
+                    and src.size == dest.size and dest.size in {4, 8}):
+                _set_alias(aliases, dest_reg, (CONST_OBJECT_ID, constant[1], False))
+                return
+            src_alias = aliases.get(_canonical_reg(src.reg) or "") if src.size in {0, 8} and dest.size in {0, 8} and src.reg == _canonical_reg(src.reg) and dest.reg == dest_reg else None
             _set_alias(aliases, dest_reg, src_alias)
             return
+        if src.kind == "imm" and src.imm is not None and dest.size in {4, 8}:
+            mask = (1 << (dest.size * 8)) - 1
+            _set_alias(aliases, dest_reg, (CONST_OBJECT_ID, src.imm & mask, False))
+            return
         if src.is_memory:
+            slot = stack_key(src)
+            if slot is not None and src.size == 8 and dest.size == 8:
+                _set_alias(aliases, dest_reg, aliases.get(slot))
+                return
+            member = heap_member_key(src, aliases, objects)
+            if member is not None:
+                _set_alias(aliases, dest_reg, aliases.get(member))
+                return
             for obj in objects:
                 if _matches_heap_slot(obj, src):
                     _set_alias(aliases, dest_reg, (obj.id, 0, False))
@@ -285,9 +330,14 @@ def _update_aliases(
         if src.is_memory:
             base_alias = aliases.get(_canonical_reg(src.mem_base) or "")
             if base_alias is not None:
-                _set_alias(aliases, dest_reg, (base_alias[0], base_alias[1] + src.mem_disp, base_alias[2] or src.mem_index is not None))
+                dynamic = base_alias[2] or src.mem_index is not None
+                offset = base_alias[1] + src.mem_disp
+                anchor = field_anchor(src, aliases, offset) if dynamic else offset
+                _set_alias(aliases, dest_reg, derived(base_alias, offset, dynamic, anchor))
                 return
             for obj in objects:
+                if obj.kind == "heap":
+                    continue
                 offset = _relative_offset(obj, instruction, src)
                 if offset is not None:
                     _set_alias(aliases, dest_reg, (obj.id, offset, src.mem_index is not None))
@@ -300,15 +350,28 @@ def _update_aliases(
         current = aliases.get(dest_reg)
         if current is not None and src.kind == "imm" and src.imm is not None:
             delta = src.imm if instruction.mnemonic == "add" else -src.imm
-            _set_alias(aliases, dest_reg, (current[0], current[1] + delta, current[2]))
-            return
-        if current is not None and instruction.mnemonic == "add":
-            _set_alias(aliases, dest_reg, (current[0], current[1], True))
+            offset = current[1] + delta
+            if current[0] == CONST_OBJECT_ID:
+                if dest.size in {4, 8}:
+                    offset &= (1 << (dest.size * 8)) - 1
+                _set_alias(aliases, dest_reg, (CONST_OBJECT_ID, offset, False))
+            else:
+                _set_alias(aliases, dest_reg, derived(current, offset, current[2]))
             return
         if instruction.mnemonic == "add" and src.kind == "reg":
             src_alias = aliases.get(_canonical_reg(src.reg) or "")
-            if src_alias is not None:
-                _set_alias(aliases, dest_reg, (src_alias[0], src_alias[1], True))
+            if current is not None and src_alias is not None:
+                if current[0] == CONST_OBJECT_ID and src_alias[0] != CONST_OBJECT_ID:
+                    _set_alias(aliases, dest_reg, derived(src_alias, src_alias[1] + current[1], src_alias[2]))
+                    return
+                if current[0] != CONST_OBJECT_ID and src_alias[0] == CONST_OBJECT_ID:
+                    _set_alias(aliases, dest_reg, derived(current, current[1] + src_alias[1], current[2]))
+                    return
+            if current is not None and current[0] != CONST_OBJECT_ID:
+                _set_alias(aliases, dest_reg, derived(current, current[1], True))
+                return
+            if src_alias is not None and src_alias[0] != CONST_OBJECT_ID:
+                _set_alias(aliases, dest_reg, derived(src_alias, src_alias[1], True))
                 return
         _set_alias(aliases, dest_reg, None)
         return
@@ -317,15 +380,15 @@ def _update_aliases(
         current = aliases.get(dest_reg)
         if current is not None:
             delta = 1 if instruction.mnemonic == "inc" else -1
-            _set_alias(aliases, dest_reg, (current[0], current[1] + delta, current[2]))
+            _set_alias(aliases, dest_reg, derived(current, current[1] + delta, True))
         return
 
     if instruction.mnemonic.startswith("cmov") and len(instruction.operands) >= 2:
         src = instruction.operands[1]
         src_alias = aliases.get(_canonical_reg(src.reg) or "") if src.kind == "reg" else None
         current = aliases.get(dest_reg)
-        if current is not None and src_alias is not None and current[0] == src_alias[0]:
-            _set_alias(aliases, dest_reg, (current[0], min(current[1], src_alias[1]), True))
+        if current is not None and src_alias is not None and current == src_alias and getattr(current, "anchor", current[1]) == getattr(src_alias, "anchor", src_alias[1]):
+            _set_alias(aliases, dest_reg, current)
         else:
             _set_alias(aliases, dest_reg, None)
         return
@@ -341,7 +404,7 @@ def _update_aliases(
         _set_alias(aliases, "rax", None)
         return
 
-    if instruction.mnemonic not in {"cmp", "test"}:
+    if instruction.mnemonic not in {"cmp", "test", "push"}:
         _set_alias(aliases, dest_reg, None)
 
 
@@ -359,7 +422,8 @@ def _field_id(field: FieldCandidate) -> str:
 
 def _field_for_offset(fields: list[FieldCandidate], offset: int) -> FieldCandidate | None:
     candidates = sorted(fields, key=lambda field: field.offset)
-    for index, field in enumerate(candidates):
+    for index in range(len(candidates) - 1, -1, -1):
+        field = candidates[index]
         next_offset = candidates[index + 1].offset if index + 1 < len(candidates) else None
         end = None
         if field.size is not None:
@@ -409,13 +473,21 @@ def _build_access(
     if field_size is not None and static_offset is not None and access_size:
         static_cross = static_offset < field.offset or static_offset + access_size > field.offset + field_size
     indexed_evidence = operand.mem_index is not None or reason.startswith("indexed access")
+    independently_bounded_bulk = (
+        reason.endswith("bulk access to field address via rdi")
+        and access_size == 0
+        and field.independent_boundary
+        and field.offset > 0
+        and static_offset == field.offset
+        and is_write
+    )
     dynamic_cross = indexed_evidence
     oversize = field_size is not None and access_size > field_size
-    may_cross = force_check or static_cross or dynamic_cross or oversize
+    may_cross = force_check or static_cross or dynamic_cross or oversize or independently_bounded_bulk
     strong_object = obj.kind == "heap" and obj.size is not None and obj.confidence >= 0.8
     strong_field = field.kind == "array" and field.size is not None and field.confidence >= 0.8
     indexed_width_consistent = field_size is None or access_size <= field_size
-    fatal_evidence = (indexed_evidence and indexed_width_consistent) or (
+    fatal_evidence = independently_bounded_bulk or (indexed_evidence and indexed_width_consistent) or (
         force_check and not indexed_evidence and (static_cross or oversize)
     )
     fatal_read = (
@@ -425,7 +497,7 @@ def _build_access(
         and field.kind == "array"
         and access_size in {1, 2, 4, 8}
     )
-    strong_access = fatal_evidence and access_size > 0 and (is_write or fatal_read)
+    strong_access = fatal_evidence and (access_size > 0 or independently_bounded_bulk) and (is_write or fatal_read)
     fatal = strong_object and strong_field and strong_access
     optional = may_cross and not fatal
     access_kind = "readwrite" if is_read and is_write else "write" if is_write else "read"
@@ -479,6 +551,13 @@ def _plt_stub_map(image: BinaryInfo) -> dict[int, str]:
 
 
 def _call_target_name(image: BinaryInfo, instruction: Instruction, plt_map: dict[int, str]) -> str | None:
+    if instruction.mnemonic == "jmp":
+        if instruction.operands:
+            target = instruction.operands[0]
+            if target.kind == "imm" and target.imm in plt_map:
+                name = canonical_import_name(plt_map[target.imm]) or plt_map[target.imm]
+                return name if name in BULK_ROUTINES else None
+        return None
     if instruction.mnemonic != "call":
         return None
     for routine in BULK_ROUTINES:
@@ -583,8 +662,14 @@ def recover_memory_accesses(
     plt_map = _plt_stub_map(image)
     for function_name, group in _function_groups(instructions, functions):
         scoped_objects = objects_by_function.get(function_name, []) + objects_by_function.get(None, []) + globals_
-        aliases: dict[str, tuple[str, int, bool]] = {}
+        states = instruction_states(
+            scoped_objects, group, _update_aliases,
+            {ins.address: _call_target_name(image, ins, plt_map)
+             for ins in group if ins.mnemonic == "call"},
+        )
         for index, instruction in enumerate(group):
+            aliases = dict(states.get(instruction.address, {}))
+            first_access = len(result)
             if instruction.mnemonic == "nop":
                 _update_aliases(aliases, scoped_objects, instruction)
                 continue
@@ -599,9 +684,15 @@ def recover_memory_accesses(
                     static_offset, alias_dynamic = _relative_offset_with_alias(obj, instruction, operand, aliases)
                     if static_offset is None:
                         continue
-                    field = _field_for_offset(object_fields, static_offset)
+                    anchor = field_anchor(operand, aliases, static_offset)
+                    field = _field_for_offset(object_fields, anchor)
                     if field is None:
                         continue
+                    if (alias_dynamic and field.size is not None
+                            and static_offset >= field.offset + field.size):
+                        field = _field_for_offset(object_fields, static_offset)
+                        if field is None:
+                            continue
                     is_read, is_write = _operand_read_write(instruction, operand)
                     dynamic_array = (operand.mem_index is not None or alias_dynamic) and field.kind == "array"
                     field_size = field.size or 0
@@ -637,17 +728,23 @@ def recover_memory_accesses(
                 length = _bulk_length(routine, group, index)
                 for register, is_read, is_write in _bulk_arg_registers(routine):
                     operand = _arg_mem_before(group, index, register)
-                    if operand is not None:
+                    if obj.kind == "heap":
+                        alias = aliases.get(_canonical_reg(register) or "")
+                        static_offset = alias[1] if ref_matches(alias, obj.id) else None
+                        access_expr = register
+                    elif operand is not None:
                         static_offset, _alias_dynamic = _relative_offset_with_alias(obj, instruction, operand, aliases)
                         access_expr = operand.text
                     else:
                         alias = aliases.get(_canonical_reg(register) or "")
-                        static_offset = alias[1] if alias is not None and alias[0] == obj.id else None
+                        static_offset = alias[1] if ref_matches(alias, obj.id) else None
                         access_expr = register
                     if static_offset is None:
                         continue
                     field = _field_for_offset(object_fields, static_offset)
                     if field is None:
+                        continue
+                    if static_offset == 0 and length and length == obj.size:
                         continue
                     bulk_operand = operand or Operand(
                         kind="mem",
@@ -671,6 +768,17 @@ def recover_memory_accesses(
                             force_check=True,
                         )
                     )
+            for access in result[first_access:]:
+                roots = [(reg, ref[1]) for reg, ref in aliases.items()
+                         if not reg.startswith("[") and ref_matches(ref, access.object_id) and not ref[2]]
+                if roots:
+                    access.live_base_reg, access.live_base_offset = min(roots, key=lambda item: abs(item[1]))
+                elif access.object_id and access.object_id.startswith("heap:"):
+                    slots = [int(reg[4:-1]) for reg, ref in aliases.items()
+                             if reg.startswith("[rbp") and reg.endswith("]") and
+                             ref_matches(ref, access.object_id) and ref[1] == 0 and not ref[2]]
+                    if slots:
+                        access.live_base_stack_disp = min(slots, key=abs)
             _update_aliases(aliases, scoped_objects, instruction)
 
     return sorted(result, key=lambda access: (access.address, access.object_id or "", access.field_id or "", access.access_expr))

@@ -22,6 +22,10 @@ from .metadata import write_json
 
 
 BOASAN_REPORT = "BOASan: intra-object overflow"
+BOASAN_STATS_RE = re.compile(
+    r"BOASan: stats field_checks=(?P<field_checks>\d+) "
+    r"field_reports=(?P<field_reports>\d+) live_objects=(?P<live_objects>\d+)"
+)
 
 
 @dataclass(frozen=True)
@@ -46,6 +50,9 @@ class WorkloadResult:
     preload_returncode: int | None = None
     native_elapsed_sec: float | None = None
     preload_elapsed_sec: float | None = None
+    runtime_field_checks: int = 0
+    runtime_field_reports: int = 0
+    runtime_live_objects: int = 0
     analysis_dir: str | None = None
     metadata_path: str | None = None
     log: str = ""
@@ -618,6 +625,18 @@ def _entry_to_dict(entry: AnalysisCacheEntry) -> dict[str, Any]:
     return entry.__dict__.copy()
 
 
+def _parse_boasan_stats(output: str) -> dict[str, int]:
+    matches = list(BOASAN_STATS_RE.finditer(output or ""))
+    if not matches:
+        return {"field_checks": 0, "field_reports": 0, "live_objects": 0}
+    match = matches[-1]
+    return {
+        "field_checks": int(match.group("field_checks")),
+        "field_reports": int(match.group("field_reports")),
+        "live_objects": int(match.group("live_objects")),
+    }
+
+
 def _analysis_cache_id(executable: str) -> str:
     digest = hashlib.sha1(executable.encode("utf-8")).hexdigest()[:12]
     stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", Path(executable).name).strip("_").lower() or "binary"
@@ -728,6 +747,9 @@ def _summarize(
         "unique_executable_count": len(analysis_cache),
         "analyzed_executable_count": sum(1 for entry in analysis_cache.values() if entry.status == "ready"),
         "with_metadata_count": len(with_metadata),
+        "runtime_field_check_count": sum(row.runtime_field_checks for row in executed),
+        "runtime_field_report_count": sum(row.runtime_field_reports for row in executed),
+        "executed_with_runtime_checks_count": sum(1 for row in executed if row.runtime_field_checks > 0),
         "boasan_report_count": len(reported),
         "boasan_report_rate": len(reported) / len(executed) if executed else None,
         "native_timeout_count": sum(1 for row in executed if row.native_status == "timeout"),
@@ -856,13 +878,15 @@ def run_benign_workload(
         env = os.environ.copy()
         env["LD_PRELOAD"] = str(runtime)
         env["BOASAN_PRELOAD_METADATA"] = str(cache_entry.metadata_path)
-        env["BOASAN_OPTIONS"] = "halt_on_error=1"
+        env["BOASAN_OPTIONS"] = "halt_on_error=1:stats=1"
+        env["BOASAN_STATS"] = "1"
         preload_status, preload_rc, preload_elapsed, preload_log = _run_command(
             argv,
             env=env,
             timeout=run_timeout,
             stdin=spec.stdin,
         )
+        runtime_stats = _parse_boasan_stats(preload_log)
 
         results.append(
             WorkloadResult(
@@ -878,6 +902,9 @@ def run_benign_workload(
                 preload_returncode=preload_rc,
                 native_elapsed_sec=native_elapsed,
                 preload_elapsed_sec=preload_elapsed,
+                runtime_field_checks=runtime_stats["field_checks"],
+                runtime_field_reports=runtime_stats["field_reports"],
+                runtime_live_objects=runtime_stats["live_objects"],
                 analysis_dir=cache_entry.analysis_dir,
                 metadata_path=cache_entry.metadata_path,
                 log=(preload_log or native_log)[-8000:],
@@ -914,6 +941,8 @@ def render_benign_workload_md(summary: dict[str, Any]) -> str:
             f"- Analyzed executables: `{summary.get('analyzed_executable_count', 0)}`",
             f"- Layout-gap metadata: `{summary.get('include_layout_gaps', False)}`",
             f"- With metadata: `{summary.get('with_metadata_count', 0)}`",
+            f"- Runtime field checks: `{summary.get('runtime_field_check_count', 0)}`",
+            f"- Executed cases with runtime checks: `{summary.get('executed_with_runtime_checks_count', 0)}`",
             f"- BOASan reports: `{summary.get('boasan_report_count', 0)}`",
             f"- BOASan report rate: `{summary.get('boasan_report_rate')}`",
             f"- Native timeouts: `{summary.get('native_timeout_count', 0)}`",
